@@ -1,0 +1,227 @@
+package com.np.process.ui.navigation
+
+import com.np.process.domain.navigation.NavigationConfig
+import com.np.process.domain.navigation.NavigationLoadState
+import com.np.process.domain.navigation.NavigationRepository
+import com.np.process.domain.navigation.ScreenId
+import com.np.process.domain.navigation.ScreenRegistry
+import com.np.process.domain.settings.SettingsLoadState
+import com.np.process.domain.settings.SettingsRepository
+import com.np.process.domain.settings.ThemeMode
+import com.np.process.domain.xp.XpRepository
+import com.np.process.domain.xp.XpRewardEvent
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.ExperimentalCoroutinesApi
+import kotlinx.coroutines.flow.Flow
+import kotlinx.coroutines.flow.MutableSharedFlow
+import kotlinx.coroutines.flow.MutableStateFlow
+import kotlinx.coroutines.launch
+import kotlinx.coroutines.test.UnconfinedTestDispatcher
+import kotlinx.coroutines.test.resetMain
+import kotlinx.coroutines.test.runTest
+import kotlinx.coroutines.test.setMain
+import org.junit.After
+import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
+import org.junit.Assert.assertNull
+import org.junit.Assert.assertTrue
+import org.junit.Before
+import org.junit.Test
+import java.io.IOException
+
+@OptIn(ExperimentalCoroutinesApi::class)
+class NavigationShellViewModelTest {
+    private val testDispatcher = UnconfinedTestDispatcher()
+
+    @Before
+    fun setUp() {
+        Dispatchers.setMain(testDispatcher)
+    }
+
+    @After
+    fun tearDown() {
+        Dispatchers.resetMain()
+    }
+
+    @Test
+    fun startup_loadsDashboardAsDefaultScreenOneAndLightTheme() =
+        runTest {
+            val viewModel = createViewModel()
+            backgroundScope.launch(UnconfinedTestDispatcher(testScheduler)) {
+                viewModel.uiState.collect {}
+            }
+
+            val state = viewModel.uiState.value as ProcessUiState.Content
+            assertEquals(ScreenRegistry.DASHBOARD, state.activeScreen.id)
+            assertEquals(ScreenRegistry.DASHBOARD, state.screenOneId)
+            assertEquals(ThemeMode.LIGHT, state.themeMode)
+            assertTrue(state.canSwipePinned)
+        }
+
+    @Test
+    fun rareScreen_swipeAndSystemBackReturnToScreensListThenStayOnScreenOne() =
+        runTest {
+            val viewModel = createViewModel()
+            backgroundScope.launch(UnconfinedTestDispatcher(testScheduler)) {
+                viewModel.uiState.collect {}
+            }
+
+            viewModel.onEvent(ShellEvent.SelectScreen(ScreenRegistry.ME))
+            var state = viewModel.uiState.value as ProcessUiState.Content
+            assertTrue(state.isRareActive)
+            assertFalse(state.canSwipePinned)
+
+            viewModel.onEvent(ShellEvent.RareScreenSwipe)
+            state = viewModel.uiState.value as ProcessUiState.Content
+            assertEquals(ScreenRegistry.SCREENS_LIST, state.activeScreen.id)
+
+            viewModel.onEvent(ShellEvent.SelectScreen(ScreenRegistry.ME))
+            viewModel.onEvent(ShellEvent.SystemBack)
+            state = viewModel.uiState.value as ProcessUiState.Content
+            assertEquals(ScreenRegistry.SCREENS_LIST, state.activeScreen.id)
+
+            viewModel.onEvent(ShellEvent.SystemBack)
+            state = viewModel.uiState.value as ProcessUiState.Content
+            assertEquals(ScreenRegistry.DASHBOARD, state.activeScreen.id)
+
+            // Pressing system back again while on Screen 1 stays on Screen 1.
+            viewModel.onEvent(ShellEvent.SystemBack)
+            state = viewModel.uiState.value as ProcessUiState.Content
+            assertEquals(ScreenRegistry.DASHBOARD, state.activeScreen.id)
+        }
+
+    @Test
+    fun settings_themeToggleUpdatesAndPersists() =
+        runTest {
+            val settingsRepo = FakeSettingsRepository()
+            val viewModel = createViewModel(settingsRepo = settingsRepo)
+            backgroundScope.launch(UnconfinedTestDispatcher(testScheduler)) {
+                viewModel.uiState.collect {}
+            }
+
+            viewModel.onEvent(ShellEvent.SetThemeMode(ThemeMode.DARK))
+            val state = viewModel.uiState.value as ProcessUiState.Content
+            assertEquals(ThemeMode.DARK, state.themeMode)
+        }
+
+    @Test
+    fun saveFailure_surfacesInlineErrorAndDismissClearsIt() =
+        runTest {
+            val navRepo = FakeNavigationRepository(failOnSave = true)
+            val viewModel = createViewModel(navRepo = navRepo)
+            backgroundScope.launch(UnconfinedTestDispatcher(testScheduler)) {
+                viewModel.uiState.collect {}
+            }
+
+            viewModel.onEvent(ShellEvent.PinScreen(ScreenRegistry.ME))
+            var state = viewModel.uiState.value as ProcessUiState.Content
+            assertEquals("Failed to save bottom bar order.", state.inlineErrorMessage)
+
+            viewModel.onEvent(ShellEvent.DismissInlineError)
+            state = viewModel.uiState.value as ProcessUiState.Content
+            assertNull(state.inlineErrorMessage)
+        }
+
+    @Test
+    fun xpRewardEvent_surfacesBannerAndDismissClearsIt() =
+        runTest {
+            val xpRepo = FakeXpRepository()
+            val viewModel = createViewModel(xpRepo = xpRepo)
+            backgroundScope.launch(UnconfinedTestDispatcher(testScheduler)) {
+                viewModel.uiState.collect {}
+            }
+
+            val reward =
+                XpRewardEvent(
+                    activityLabel = "Running",
+                    xpEarned = 100,
+                    newTotalXp = 1000L,
+                    newLevel = 2,
+                    leveledUp = true,
+                )
+            xpRepo.emitReward(reward)
+
+            var state = viewModel.uiState.value as ProcessUiState.Content
+            assertEquals(reward, state.activeXpReward)
+
+            viewModel.onEvent(ShellEvent.DismissXpReward)
+            state = viewModel.uiState.value as ProcessUiState.Content
+            assertNull(state.activeXpReward)
+        }
+
+    @Test
+    fun drawer_opensAndClosesViaToggleAndSystemBack() =
+        runTest {
+            val viewModel = createViewModel()
+            backgroundScope.launch(UnconfinedTestDispatcher(testScheduler)) {
+                viewModel.uiState.collect {}
+            }
+
+            viewModel.onEvent(ShellEvent.SetDrawerOpen(true))
+            var state = viewModel.uiState.value as ProcessUiState.Content
+            assertTrue(state.isDrawerOpen)
+
+            viewModel.onEvent(ShellEvent.SystemBack)
+            state = viewModel.uiState.value as ProcessUiState.Content
+            assertFalse(state.isDrawerOpen)
+            assertEquals(ScreenRegistry.DASHBOARD, state.activeScreen.id)
+
+            viewModel.onEvent(ShellEvent.SetDrawerOpen(true))
+            viewModel.onEvent(ShellEvent.SetDrawerOpen(false))
+            state = viewModel.uiState.value as ProcessUiState.Content
+            assertFalse(state.isDrawerOpen)
+        }
+
+    private fun createViewModel(
+        navRepo: NavigationRepository = FakeNavigationRepository(),
+        settingsRepo: SettingsRepository = FakeSettingsRepository(),
+        xpRepo: XpRepository = FakeXpRepository(),
+    ): NavigationShellViewModel = NavigationShellViewModel(navRepo, settingsRepo, xpRepo)
+
+    private class FakeNavigationRepository(
+        private val failOnSave: Boolean = false,
+    ) : NavigationRepository {
+        private val state =
+            MutableStateFlow<NavigationLoadState>(
+                NavigationLoadState.Loaded(NavigationConfig(ScreenRegistry.defaultPinnedScreenIds)),
+            )
+
+        override val navigationConfigState: Flow<NavigationLoadState> = state
+
+        override suspend fun ensureDashboardPromoted() = Unit
+
+        override suspend fun savePinnedScreenIds(ids: List<ScreenId>): Result<Unit> =
+            if (failOnSave) {
+                Result.failure(IOException("disk full"))
+            } else {
+                state.value = NavigationLoadState.Loaded(NavigationConfig(ids))
+                Result.success(Unit)
+            }
+    }
+
+    private class FakeSettingsRepository : SettingsRepository {
+        private val state =
+            MutableStateFlow<SettingsLoadState>(SettingsLoadState.Loaded(ThemeMode.LIGHT))
+
+        override val themeModeState: Flow<SettingsLoadState> = state
+
+        override suspend fun setThemeMode(mode: ThemeMode): Result<Unit> {
+            state.value = SettingsLoadState.Loaded(mode)
+            return Result.success(Unit)
+        }
+    }
+
+    private class FakeXpRepository : XpRepository {
+        override val totalXpFlow: Flow<Long> = MutableStateFlow(0L)
+        private val rewards = MutableSharedFlow<XpRewardEvent>(extraBufferCapacity = 4)
+        override val rewardEvents: Flow<XpRewardEvent> = rewards
+
+        override suspend fun ensureInitialized() = Unit
+
+        override suspend fun setLevel(level: Int): Result<Unit> = Result.success(Unit)
+
+        suspend fun emitReward(event: XpRewardEvent) {
+            rewards.emit(event)
+        }
+    }
+}

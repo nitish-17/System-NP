@@ -1,0 +1,215 @@
+package com.np.process.ui.movement
+
+import androidx.compose.foundation.BorderStroke
+import androidx.compose.foundation.clickable
+import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.ExperimentalLayoutApi
+import androidx.compose.foundation.layout.FlowRow
+import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.heightIn
+import androidx.compose.foundation.layout.padding
+import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.Surface
+import androidx.compose.material3.Text
+import androidx.compose.runtime.Composable
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
+import androidx.compose.ui.semantics.Role
+import androidx.compose.ui.unit.dp
+import com.np.process.domain.movement.MovementPolicies
+import com.np.process.ui.common.ProcessChip
+import com.np.process.ui.common.ProcessConfirmDialog
+import com.np.process.ui.common.ProcessFormDialog
+import com.np.process.ui.common.formatDisplayDate
+import com.np.process.ui.common.formatDistanceKm
+import com.np.process.ui.theme.ProcessSpacing
+import com.np.process.ui.theme.ProcessTokens
+
+@Composable
+internal fun MovementEditorHost(
+    editor: ActiveMovementEditor,
+    state: MovementUiState.Content,
+    onEvent: (MovementEvent) -> Unit,
+) {
+    when (editor) {
+        is ActiveMovementEditor.RunningEditor ->
+            RunningEditorDialog(
+                editor = editor,
+                today = state.today,
+                existingSession = editor.sessionId?.let { id -> state.runningSessions.find { it.id == id } },
+                onEvent = onEvent,
+            )
+        is ActiveMovementEditor.StrengthEditor ->
+            StrengthEditorDialog(
+                editor = editor,
+                today = state.today,
+                existingSession = editor.sessionId?.let { id -> state.strengthSessions.find { it.id == id } },
+                onEvent = onEvent,
+            )
+        is ActiveMovementEditor.MobilityEditor ->
+            MobilityEditorDialog(
+                editor = editor,
+                today = state.today,
+                existingSession = editor.sessionId?.let { id -> state.mobilitySessions.find { it.id == id } },
+                onEvent = onEvent,
+            )
+        is ActiveMovementEditor.WeeklyTargetEditor ->
+            WeeklyTargetDialog(editor = editor, onEvent = onEvent)
+    }
+}
+
+@Composable
+internal fun DeleteMovementDialog(
+    target: PendingMovementDelete,
+    onConfirm: () -> Unit,
+    onDismiss: () -> Unit,
+) {
+    val label =
+        when (target) {
+            is PendingMovementDelete.Running ->
+                "run (${formatDistanceKm(target.session.distanceKm)} on ${formatDisplayDate(target.session.date)})"
+            is PendingMovementDelete.Strength ->
+                "\"${target.session.routineLabel}\" (${formatDisplayDate(target.session.date)})"
+            is PendingMovementDelete.Mobility ->
+                "\"${target.session.activityType}\" (${formatDisplayDate(target.session.date)})"
+        }
+    ProcessConfirmDialog(
+        title = "Delete session",
+        message = "Remove $label?",
+        onConfirm = onConfirm,
+        onDismiss = onDismiss,
+    )
+}
+
+@OptIn(ExperimentalLayoutApi::class)
+@Composable
+private fun WeeklyTargetDialog(
+    editor: ActiveMovementEditor.WeeklyTargetEditor,
+    onEvent: (MovementEvent) -> Unit,
+) {
+    ProcessFormDialog(
+        title = "Weekly Running Target",
+        isSaving = editor.isSaving,
+        errorMessage = editor.saveError,
+        onDismiss = { onEvent(MovementEvent.CloseEditor) },
+        onConfirm = { onEvent(MovementEvent.SaveWeeklyTarget) },
+    ) {
+        Text(
+            text = "Runs per Monday–Sunday week",
+            style = MaterialTheme.typography.bodyMedium,
+            color = MaterialTheme.colorScheme.onSurfaceVariant,
+        )
+        FlowRow(
+            horizontalArrangement = Arrangement.spacedBy(ProcessSpacing.sm),
+            verticalArrangement = Arrangement.spacedBy(ProcessSpacing.sm),
+        ) {
+            (MovementPolicies.MIN_WEEKLY_RUN_TARGET..MovementPolicies.MAX_WEEKLY_RUN_TARGET).forEach { count ->
+                ProcessChip(
+                    label = count.toString(),
+                    selected = editor.target == count,
+                    onClick = { onEvent(MovementEvent.UpdateWeeklyTarget(count)) },
+                )
+            }
+        }
+    }
+}
+
+@Composable
+internal fun RpeSelectorGrid(
+    label: String,
+    selectedRpe: Int?,
+    error: String?,
+    allowClear: Boolean,
+    onSelect: (Int?) -> Unit,
+) {
+    Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
+        Row(
+            modifier = Modifier.fillMaxWidth(),
+            horizontalArrangement = Arrangement.SpaceBetween,
+            verticalAlignment = Alignment.CenterVertically,
+        ) {
+            Text(
+                text = label,
+                style = MaterialTheme.typography.labelLarge,
+                color = MaterialTheme.colorScheme.onSurface,
+            )
+            if (allowClear && selectedRpe != null) {
+                Text(
+                    text = "Clear",
+                    style = MaterialTheme.typography.labelMedium,
+                    color = MaterialTheme.colorScheme.primary,
+                    modifier =
+                        Modifier
+                            .clip(MaterialTheme.shapes.small)
+                            .clickable { onSelect(null) }
+                            .padding(horizontal = 6.dp, vertical = 2.dp),
+                )
+            }
+        }
+        val values = (MovementPolicies.MIN_RPE..MovementPolicies.MAX_RPE).toList()
+        Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
+            values.chunked(5).forEach { rowValues ->
+                Row(
+                    modifier = Modifier.fillMaxWidth(),
+                    horizontalArrangement = Arrangement.spacedBy(6.dp),
+                ) {
+                    rowValues.forEach { value ->
+                        val selected = selectedRpe == value
+                        val shape = MaterialTheme.shapes.small
+                        Surface(
+                            modifier =
+                                Modifier
+                                    .weight(1f)
+                                    .heightIn(min = 38.dp)
+                                    .clip(shape)
+                                    .clickable(role = Role.Tab) { onSelect(value) },
+                            shape = shape,
+                            color =
+                                if (selected) {
+                                    MaterialTheme.colorScheme.primaryContainer
+                                } else {
+                                    MaterialTheme.colorScheme.surfaceContainerLow
+                                },
+                            border =
+                                BorderStroke(
+                                    ProcessSpacing.hairline,
+                                    if (selected) {
+                                        MaterialTheme.colorScheme.primary.copy(alpha = 0.5f)
+                                    } else {
+                                        ProcessTokens.colors.cardBorder
+                                    },
+                                ),
+                        ) {
+                            Box(
+                                contentAlignment = Alignment.Center,
+                                modifier = Modifier.padding(vertical = 8.dp),
+                            ) {
+                                Text(
+                                    text = value.toString(),
+                                    style = ProcessTokens.textStyles.labelTabular,
+                                    color =
+                                        if (selected) {
+                                            MaterialTheme.colorScheme.onPrimaryContainer
+                                        } else {
+                                            MaterialTheme.colorScheme.onSurfaceVariant
+                                        },
+                                )
+                            }
+                        }
+                    }
+                }
+            }
+        }
+        if (error != null) {
+            Text(
+                text = error,
+                style = MaterialTheme.typography.bodySmall,
+                color = ProcessTokens.colors.danger,
+            )
+        }
+    }
+}

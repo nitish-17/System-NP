@@ -1,0 +1,967 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>System - NP Feature Graphic Generator</title>
+  <style>
+    :root {
+      --accent: #1F6FEB;
+      --accent-hover: #195CD1;
+      --bg-app: #F3F4F6;
+      --bg-card: #FFFFFF;
+      --border: #E5E7EB;
+      --border-subtle: #F0F1F4;
+      --text-primary: #111827;
+      --text-secondary: #525866;
+      --text-muted: #6B7280;
+      --font-sans: -apple-system, BlinkMacSystemFont, "SF Pro Display", "Segoe UI", Roboto, Helvetica, Arial, sans-serif;
+    }
+
+    *, *::before, *::after {
+      box-sizing: border-box;
+    }
+
+    html, body {
+      margin: 0;
+      padding: 0;
+      font-family: var(--font-sans);
+      background-color: var(--bg-app);
+      color: var(--text-primary);
+      -webkit-font-smoothing: antialiased;
+      -moz-osx-font-smoothing: grayscale;
+    }
+
+    body {
+      min-height: 100vh;
+      display: flex;
+      flex-direction: column;
+    }
+
+    /* Header */
+    .header {
+      position: sticky;
+      top: 0;
+      z-index: 20;
+      background: rgba(255, 255, 255, 0.88);
+      backdrop-filter: blur(12px);
+      -webkit-backdrop-filter: blur(12px);
+      border-bottom: 1px solid var(--border);
+    }
+
+    .header-inner {
+      max-width: 960px;
+      margin: 0 auto;
+      padding: 0 20px;
+      height: 62px;
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 12px;
+    }
+
+    .brand {
+      display: flex;
+      align-items: center;
+      gap: 11px;
+      min-width: 0;
+    }
+
+    .brand-icon {
+      width: 32px;
+      height: 32px;
+      border-radius: 50%;
+      background: var(--accent);
+      color: #FFFFFF;
+      font-size: 12px;
+      font-weight: 800;
+      letter-spacing: -0.02em;
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      box-shadow: 0 1px 3px rgba(0, 0, 0, 0.14), 0 0 0 2px #FFFFFF;
+      flex-shrink: 0;
+    }
+
+    .brand-text h1 {
+      margin: 0;
+      font-size: 15px;
+      font-weight: 600;
+      letter-spacing: -0.015em;
+      color: var(--text-primary);
+      white-space: nowrap;
+      overflow: hidden;
+      text-overflow: ellipsis;
+    }
+
+    .brand-text p {
+      margin: 1px 0 0;
+      font-size: 11px;
+      color: var(--text-muted);
+    }
+
+    .header-actions {
+      display: flex;
+      align-items: center;
+      gap: 10px;
+      flex-shrink: 0;
+    }
+
+    /* Buttons */
+    .btn {
+      font-family: var(--font-sans);
+      font-size: 13px;
+      font-weight: 600;
+      border-radius: 9px;
+      padding: 8px 14px;
+      cursor: pointer;
+      display: inline-flex;
+      align-items: center;
+      justify-content: center;
+      gap: 7px;
+      transition: background-color 0.15s ease, transform 0.1s ease, box-shadow 0.15s ease, border-color 0.15s ease;
+      border: 1px solid transparent;
+      user-select: none;
+    }
+
+    .btn:active {
+      transform: scale(0.985);
+    }
+
+    .btn:focus-visible {
+      outline: 2px solid rgba(31, 111, 235, 0.45);
+      outline-offset: 2px;
+    }
+
+    .btn-secondary {
+      background: #F3F4F6;
+      color: #374151;
+      border-color: #E5E7EB;
+      font-weight: 500;
+    }
+
+    .btn-secondary:hover {
+      background: #E5E7EB;
+    }
+
+    .btn-primary {
+      background: var(--accent);
+      color: #FFFFFF;
+      box-shadow: 0 1px 2px rgba(31, 111, 235, 0.25);
+    }
+
+    .btn-primary:hover {
+      background: var(--accent-hover);
+    }
+
+    .dot {
+      width: 8px;
+      height: 8px;
+      border-radius: 50%;
+      background: #9CA3AF;
+      transition: background-color 0.15s ease;
+    }
+
+    .dot.active {
+      background: var(--accent);
+    }
+
+    /* Main Container */
+    .main {
+      flex: 1;
+      width: 100%;
+      max-width: 960px;
+      margin: 0 auto;
+      padding: 28px 20px 44px;
+      display: flex;
+      flex-direction: column;
+      gap: 24px;
+    }
+
+    /* Preview Section */
+    .preview-header {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      margin-bottom: 10px;
+      padding: 0 2px;
+    }
+
+    .preview-label {
+      font-size: 12px;
+      font-weight: 600;
+      color: var(--text-secondary);
+    }
+
+    .dim-badge {
+      font-family: ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, monospace;
+      font-size: 11px;
+      color: var(--text-muted);
+      background: var(--bg-card);
+      border: 1px solid var(--border);
+      padding: 3px 8px;
+      border-radius: 6px;
+    }
+
+    .canvas-frame {
+      position: relative;
+      width: 100%;
+      border-radius: 14px;
+      overflow: hidden;
+      background: #FFFFFF;
+      box-shadow: 0 14px 36px -14px rgba(17, 24, 39, 0.16), 0 0 0 1px rgba(17, 24, 39, 0.08);
+    }
+
+    #fgCanvas {
+      display: block;
+      width: 100%;
+      height: auto;
+      aspect-ratio: 1024 / 500;
+    }
+
+    /* Safe-Zone Overlay (Preview Only: 64px inset on 1024x500 => 6.25% X, 12.8% Y) */
+    .safe-zone-overlay {
+      position: absolute;
+      inset: 0;
+      pointer-events: none;
+      display: none;
+    }
+
+    .safe-zone-overlay.visible {
+      display: block;
+    }
+
+    .safe-zone-box {
+      position: absolute;
+      left: 6.25%;
+      right: 6.25%;
+      top: 12.8%;
+      bottom: 12.8%;
+      border: 1.5px dashed rgba(31, 111, 235, 0.75);
+      border-radius: 6px;
+    }
+
+    .safe-zone-tag {
+      position: absolute;
+      top: -11px;
+      left: 12px;
+      background: var(--accent);
+      color: #FFFFFF;
+      font-size: 10px;
+      font-weight: 600;
+      letter-spacing: 0.04em;
+      text-transform: uppercase;
+      padding: 2px 7px;
+      border-radius: 4px;
+      box-shadow: 0 1px 3px rgba(0, 0, 0, 0.15);
+    }
+
+    /* Controls Card */
+    .card {
+      background: var(--bg-card);
+      border: 1px solid var(--border);
+      border-radius: 14px;
+      box-shadow: 0 1px 3px rgba(0, 0, 0, 0.03);
+      overflow: hidden;
+    }
+
+    .card-section {
+      padding: 20px 22px;
+    }
+
+    .card-section + .card-section {
+      border-top: 1px solid var(--border-subtle);
+    }
+
+    /* Form Grid */
+    .inputs-grid {
+      display: grid;
+      grid-template-columns: repeat(2, minmax(0, 1fr));
+      gap: 16px;
+    }
+
+    .field label {
+      display: block;
+      font-size: 12px;
+      font-weight: 600;
+      color: #374151;
+      margin-bottom: 6px;
+    }
+
+    .text-input {
+      width: 100%;
+      font-family: var(--font-sans);
+      font-size: 14px;
+      color: var(--text-primary);
+      background: #F9FAFB;
+      border: 1px solid #E5E7EB;
+      border-radius: 9px;
+      padding: 10px 13px;
+      transition: border-color 0.15s ease, background-color 0.15s ease, box-shadow 0.15s ease;
+    }
+
+    .text-input:focus {
+      outline: none;
+      background: #FFFFFF;
+      border-color: var(--accent);
+      box-shadow: 0 0 0 3px rgba(31, 111, 235, 0.14);
+    }
+
+    /* Theme & Sliders Row */
+    .controls-top {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      flex-wrap: wrap;
+      gap: 14px;
+      margin-bottom: 20px;
+    }
+
+    .theme-group {
+      display: flex;
+      align-items: center;
+      gap: 12px;
+    }
+
+    .section-title {
+      font-size: 12px;
+      font-weight: 600;
+      color: #374151;
+    }
+
+    .segmented {
+      display: inline-grid;
+      grid-template-columns: 1fr 1fr;
+      background: #F3F4F6;
+      padding: 3px;
+      border-radius: 9px;
+      border: 1px solid #E5E7EB;
+    }
+
+    .seg-btn {
+      font-family: var(--font-sans);
+      font-size: 12px;
+      font-weight: 500;
+      color: #4B5563;
+      background: transparent;
+      border: none;
+      border-radius: 6px;
+      padding: 6px 16px;
+      cursor: pointer;
+      transition: background-color 0.15s ease, color 0.15s ease, box-shadow 0.15s ease;
+    }
+
+    .seg-btn[aria-pressed="true"] {
+      background: #FFFFFF;
+      color: var(--text-primary);
+      font-weight: 600;
+      box-shadow: 0 1px 2px rgba(0, 0, 0, 0.08);
+    }
+
+    .reset-link {
+      font-family: var(--font-sans);
+      font-size: 12px;
+      font-weight: 500;
+      color: var(--accent);
+      background: none;
+      border: none;
+      padding: 4px 6px;
+      border-radius: 6px;
+      cursor: pointer;
+      transition: background-color 0.15s ease;
+    }
+
+    .reset-link:hover {
+      background: rgba(31, 111, 235, 0.08);
+    }
+
+    /* Sliders Grid */
+    .sliders-grid {
+      display: grid;
+      grid-template-columns: repeat(3, minmax(0, 1fr));
+      gap: 20px;
+    }
+
+    .slider-field {
+      display: flex;
+      flex-direction: column;
+      gap: 8px;
+    }
+
+    .slider-header {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      font-size: 12px;
+    }
+
+    .slider-header label {
+      color: #4B5563;
+      font-weight: 500;
+    }
+
+    .slider-val {
+      font-family: ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, monospace;
+      font-size: 11px;
+      color: var(--text-muted);
+    }
+
+    input[type="range"] {
+      -webkit-appearance: none;
+      appearance: none;
+      width: 100%;
+      height: 4px;
+      background: #E5E7EB;
+      border-radius: 9999px;
+      outline: none;
+      cursor: pointer;
+    }
+
+    input[type="range"]::-webkit-slider-thumb {
+      -webkit-appearance: none;
+      appearance: none;
+      width: 16px;
+      height: 16px;
+      border-radius: 50%;
+      background: #FFFFFF;
+      border: 2px solid var(--accent);
+      box-shadow: 0 1px 3px rgba(0, 0, 0, 0.16);
+      transition: transform 0.12s ease;
+    }
+
+    input[type="range"]::-webkit-slider-thumb:hover {
+      transform: scale(1.1);
+    }
+
+    input[type="range"]::-moz-range-thumb {
+      width: 16px;
+      height: 16px;
+      border-radius: 50%;
+      background: #FFFFFF;
+      border: 2px solid var(--accent);
+      box-shadow: 0 1px 3px rgba(0, 0, 0, 0.16);
+      transition: transform 0.12s ease;
+    }
+
+    /* Toast */
+    .toast {
+      position: fixed;
+      bottom: 24px;
+      left: 50%;
+      transform: translate(-50%, 10px);
+      background: #111827;
+      color: #FFFFFF;
+      font-size: 12px;
+      font-weight: 500;
+      padding: 10px 16px;
+      border-radius: 9999px;
+      box-shadow: 0 8px 24px rgba(0, 0, 0, 0.2);
+      display: flex;
+      align-items: center;
+      gap: 8px;
+      opacity: 0;
+      pointer-events: none;
+      transition: opacity 0.2s ease, transform 0.2s ease;
+      z-index: 50;
+    }
+
+    .toast.visible {
+      opacity: 1;
+      transform: translate(-50%, 0);
+    }
+
+    .toast-dot {
+      width: 7px;
+      height: 7px;
+      border-radius: 50%;
+      background: #34D399;
+    }
+
+    /* Responsive Adjustments */
+    @media (max-width: 720px) {
+      .inputs-grid,
+      .sliders-grid {
+        grid-template-columns: 1fr;
+      }
+
+      .brand-text p,
+      .btn-subtext {
+        display: none;
+      }
+
+      .main {
+        padding: 20px 14px 36px;
+      }
+
+      .card-section {
+        padding: 16px;
+      }
+    }
+  </style>
+</head>
+<body>
+
+  <!-- Header -->
+  <header class="header">
+    <div class="header-inner">
+      <div class="brand">
+        <div class="brand-icon" aria-hidden="true">NP</div>
+        <div class="brand-text">
+          <h1>System - NP Feature Graphic Generator</h1>
+          <p>Google Play Store · Exact 1024 × 500 px Opaque PNG</p>
+        </div>
+      </div>
+
+      <div class="header-actions">
+        <button
+          id="safeZoneBtn"
+          type="button"
+          class="btn btn-secondary"
+          aria-pressed="false"
+          title="Toggle 64px Google Play safe-zone guide (preview only, never exported)"
+        >
+          <span id="safeZoneDot" class="dot"></span>
+          <span>Safe Zone</span>
+        </button>
+
+        <button id="downloadBtn" type="button" class="btn btn-primary">
+          <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+            <path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4" />
+            <polyline points="7 10 12 15 17 10" />
+            <line x1="12" y1="15" x2="12" y2="3" />
+          </svg>
+          <span>Download PNG <span class="btn-subtext" style="font-weight: 400; opacity: 0.9;">(1024 × 500)</span></span>
+        </button>
+      </div>
+    </div>
+  </header>
+
+  <!-- Main Workspace -->
+  <main class="main">
+
+    <!-- Live Canvas Preview -->
+    <section aria-label="Feature Graphic Preview">
+      <div class="preview-header">
+        <span class="preview-label">Live Preview</span>
+        <span class="dim-badge">1024 × 500 px</span>
+      </div>
+
+      <div class="canvas-frame">
+        <canvas id="fgCanvas" width="1024" height="500"></canvas>
+
+        <!-- Preview-Only Safe Zone Overlay -->
+        <div id="safeZoneOverlay" class="safe-zone-overlay" aria-hidden="true">
+          <div class="safe-zone-box">
+            <span class="safe-zone-tag">Play Store Safe Zone (64px)</span>
+          </div>
+        </div>
+      </div>
+    </section>
+
+    <!-- Minimal Controls Card -->
+    <section class="card" aria-label="Graphic Controls">
+
+      <!-- Text Inputs -->
+      <div class="card-section">
+        <div class="inputs-grid">
+          <div class="field">
+            <label for="titleInput">Title</label>
+            <input
+              id="titleInput"
+              type="text"
+              class="text-input"
+              value="System - NP"
+              placeholder="Enter app title..."
+              autocomplete="off"
+            />
+          </div>
+
+          <div class="field">
+            <label for="descInput">Description</label>
+            <input
+              id="descInput"
+              type="text"
+              class="text-input"
+              value="Visualize. Act. Reflect. Level up."
+              placeholder="Enter short description..."
+              autocomplete="off"
+            />
+          </div>
+        </div>
+      </div>
+
+      <!-- Theme & Fine-Tuning Sliders -->
+      <div class="card-section">
+        <div class="controls-top">
+          <div class="theme-group">
+            <span class="section-title">Theme</span>
+            <div class="segmented" role="group" aria-label="Theme">
+              <button type="button" class="seg-btn" data-theme="light" aria-pressed="true">Light</button>
+              <button type="button" class="seg-btn" data-theme="dark" aria-pressed="false">Dark</button>
+            </div>
+          </div>
+
+          <button id="resetBtn" type="button" class="reset-link">Reset</button>
+        </div>
+
+        <div class="sliders-grid">
+          <div class="slider-field">
+            <div class="slider-header">
+              <label for="titleSizeSlider">Title Size</label>
+              <span id="titleSizeVal" class="slider-val">68px</span>
+            </div>
+            <input id="titleSizeSlider" type="range" min="40" max="96" step="1" value="68" />
+          </div>
+
+          <div class="slider-field">
+            <div class="slider-header">
+              <label for="descSizeSlider">Description Size</label>
+              <span id="descSizeVal" class="slider-val">30px</span>
+            </div>
+            <input id="descSizeSlider" type="range" min="20" max="48" step="1" value="30" />
+          </div>
+
+          <div class="slider-field">
+            <div class="slider-header">
+              <label for="iconSizeSlider">Icon Size</label>
+              <span id="iconSizeVal" class="slider-val">220px</span>
+            </div>
+            <input id="iconSizeSlider" type="range" min="140" max="280" step="2" value="220" />
+          </div>
+        </div>
+      </div>
+
+    </section>
+  </main>
+
+  <!-- Toast Notification -->
+  <div id="toast" class="toast" role="status" aria-live="polite">
+    <span class="toast-dot"></span>
+    <span id="toastMsg">Saved system-np-feature-graphic-1024x500.png</span>
+  </div>
+
+  <script>
+    /**
+     * System - NP Feature Graphic Generator
+     * 100% offline single-file canvas renderer for Google Play Store (1024 × 500 px opaque PNG).
+     */
+    (function () {
+      'use strict';
+
+      const W = 1024;
+      const H = 500;
+      const ACCENT = '#1F6FEB';
+      const FONT_STACK = '-apple-system, BlinkMacSystemFont, "SF Pro Display", "Segoe UI", Roboto, Helvetica, Arial, sans-serif';
+
+      const DEFAULTS = {
+        title: 'System - NP',
+        desc: 'Visualize. Act. Reflect. Level up.',
+        theme: 'light',
+        titleSize: 68,
+        descSize: 30,
+        iconSize: 220,
+        showSafeZone: false
+      };
+
+      const state = { ...DEFAULTS };
+
+      const PALETTES = {
+        light: {
+          bg: '#F8F9FB',
+          title: '#111827',
+          desc: '#525866',
+          iconShadow: 'rgba(17, 24, 39, 0.14)'
+        },
+        dark: {
+          bg: '#161618',
+          title: '#F5F5F7',
+          desc: '#9CA3AF',
+          iconShadow: 'rgba(0, 0, 0, 0.45)'
+        }
+      };
+
+      // DOM Elements
+      const canvas = document.getElementById('fgCanvas');
+      const ctx = canvas.getContext('2d', { alpha: false });
+
+      const titleInput = document.getElementById('titleInput');
+      const descInput = document.getElementById('descInput');
+      const themeButtons = document.querySelectorAll('.seg-btn[data-theme]');
+
+      const titleSizeSlider = document.getElementById('titleSizeSlider');
+      const descSizeSlider = document.getElementById('descSizeSlider');
+      const iconSizeSlider = document.getElementById('iconSizeSlider');
+
+      const titleSizeVal = document.getElementById('titleSizeVal');
+      const descSizeVal = document.getElementById('descSizeVal');
+      const iconSizeVal = document.getElementById('iconSizeVal');
+
+      const resetBtn = document.getElementById('resetBtn');
+      const safeZoneBtn = document.getElementById('safeZoneBtn');
+      const safeZoneDot = document.getElementById('safeZoneDot');
+      const safeZoneOverlay = document.getElementById('safeZoneOverlay');
+      const downloadBtn = document.getElementById('downloadBtn');
+
+      const toast = document.getElementById('toast');
+      const toastMsg = document.getElementById('toastMsg');
+      let toastTimer = null;
+
+      /**
+       * Wraps text cleanly within maxWidth.
+       */
+      function wrapText(context, text, maxWidth) {
+        const cleaned = (text || '').trim();
+        if (!cleaned) return [];
+
+        const words = cleaned.split(/\s+/);
+        const lines = [];
+        let current = words[0];
+
+        for (let i = 1; i < words.length; i++) {
+          const test = current + ' ' + words[i];
+          if (context.measureText(test).width <= maxWidth) {
+            current = test;
+          } else {
+            lines.push(current);
+            current = words[i];
+          }
+        }
+        lines.push(current);
+        return lines;
+      }
+
+      /**
+       * Draws the clean app icon on the right side:
+       * Solid #1F6FEB circle, crisp white outer ring, soft Things 3 elevation shadow, bold white "NP".
+       */
+      function drawAppIcon(cx, cy, diameter, palette) {
+        ctx.save();
+
+        const outerR = diameter / 2;
+        const borderWidth = Math.max(5, Math.round(diameter * 0.045));
+        const innerR = outerR - borderWidth;
+
+        // Soft elevation shadow
+        ctx.save();
+        ctx.shadowColor = palette.iconShadow;
+        ctx.shadowBlur = Math.round(diameter * 0.18);
+        ctx.shadowOffsetX = 0;
+        ctx.shadowOffsetY = Math.round(diameter * 0.055);
+
+        ctx.beginPath();
+        ctx.arc(cx, cy, outerR, 0, Math.PI * 2);
+        ctx.fillStyle = '#FFFFFF';
+        ctx.fill();
+        ctx.restore();
+
+        // Crisp white outer border/ring
+        ctx.beginPath();
+        ctx.arc(cx, cy, outerR, 0, Math.PI * 2);
+        ctx.fillStyle = '#FFFFFF';
+        ctx.fill();
+
+        // Solid #1F6FEB cool-blue circle
+        ctx.beginPath();
+        ctx.arc(cx, cy, innerR, 0, Math.PI * 2);
+        ctx.fillStyle = ACCENT;
+        ctx.fill();
+
+        // Bold, optically centered white "NP"
+        const fontSize = Math.round(innerR * 0.92);
+        ctx.font = `800 ${fontSize}px ${FONT_STACK}`;
+        ctx.fillStyle = '#FFFFFF';
+        ctx.textAlign = 'center';
+        ctx.textBaseline = 'middle';
+        ctx.letterSpacing = '-0.02em';
+        ctx.fillText('NP', cx, cy + innerR * 0.04);
+        ctx.letterSpacing = '0px';
+
+        ctx.restore();
+      }
+
+      /**
+       * Renders the complete 1024 × 500 px feature graphic.
+       */
+      function render() {
+        try {
+          const p = PALETTES[state.theme] || PALETTES.light;
+
+          // 1. Clean, completely minimal opaque background
+          ctx.fillStyle = p.bg;
+          ctx.fillRect(0, 0, W, H);
+
+          // 2. Left Side: Vertically centered, left-aligned text block
+          const textX = 96;
+          const maxTextWidth = 540;
+
+          // Measure Title
+          ctx.font = `700 ${state.titleSize}px ${FONT_STACK}`;
+          ctx.letterSpacing = '-0.025em';
+          const titleLines = wrapText(ctx, state.title, maxTextWidth);
+          const titleLineH = Math.round(state.titleSize * 1.12);
+
+          // Measure Description
+          ctx.font = `500 ${state.descSize}px ${FONT_STACK}`;
+          ctx.letterSpacing = '-0.005em';
+          const descLines = wrapText(ctx, state.desc, maxTextWidth);
+          const descLineH = Math.round(state.descSize * 1.38);
+
+          const gap = titleLines.length > 0 && descLines.length > 0 ? 18 : 0;
+          const totalTextH =
+            titleLines.length * titleLineH +
+            gap +
+            descLines.length * descLineH;
+
+          let y = (H - totalTextH) / 2;
+
+          // Draw Title
+          if (titleLines.length > 0) {
+            ctx.font = `700 ${state.titleSize}px ${FONT_STACK}`;
+            ctx.fillStyle = p.title;
+            ctx.textAlign = 'left';
+            ctx.textBaseline = 'top';
+            ctx.letterSpacing = '-0.025em';
+
+            titleLines.forEach((line) => {
+              ctx.fillText(line, textX, y);
+              y += titleLineH;
+            });
+          }
+
+          // Draw Description
+          if (descLines.length > 0) {
+            y += gap;
+            ctx.font = `500 ${state.descSize}px ${FONT_STACK}`;
+            ctx.fillStyle = p.desc;
+            ctx.textAlign = 'left';
+            ctx.textBaseline = 'top';
+            ctx.letterSpacing = '-0.005em';
+
+            descLines.forEach((line) => {
+              ctx.fillText(line, textX, y);
+              y += descLineH;
+            });
+          }
+
+          ctx.letterSpacing = '0px';
+
+          // 3. Right Side: Vertically centered App Icon
+          drawAppIcon(805, H / 2, state.iconSize, p);
+        } catch (err) {
+          console.error('Render error:', err);
+        }
+      }
+
+      /**
+       * Syncs UI controls to match current state.
+       */
+      function syncUI() {
+        titleInput.value = state.title;
+        descInput.value = state.desc;
+
+        titleSizeSlider.value = state.titleSize;
+        titleSizeVal.textContent = `${state.titleSize}px`;
+
+        descSizeSlider.value = state.descSize;
+        descSizeVal.textContent = `${state.descSize}px`;
+
+        iconSizeSlider.value = state.iconSize;
+        iconSizeVal.textContent = `${state.iconSize}px`;
+
+        themeButtons.forEach((btn) => {
+          btn.setAttribute('aria-pressed', btn.dataset.theme === state.theme ? 'true' : 'false');
+        });
+      }
+
+      /**
+       * Shows a subtle toast notification.
+       */
+      function showToast(message) {
+        toastMsg.textContent = message;
+        toast.classList.add('visible');
+        clearTimeout(toastTimer);
+        toastTimer = setTimeout(() => {
+          toast.classList.remove('visible');
+        }, 2300);
+      }
+
+      /**
+       * Exports exact 1024 × 500 opaque PNG.
+       */
+      function exportPNG() {
+        try {
+          render();
+          const filename = 'system-np-feature-graphic-1024x500.png';
+          const link = document.createElement('a');
+          link.download = filename;
+          link.href = canvas.toDataURL('image/png');
+          document.body.appendChild(link);
+          link.click();
+          document.body.removeChild(link);
+          showToast(`Saved ${filename}`);
+        } catch (err) {
+          console.error('Export error:', err);
+          showToast('Export failed — please try again');
+        }
+      }
+
+      // Event Listeners
+      titleInput.addEventListener('input', (e) => {
+        state.title = e.target.value;
+        render();
+      });
+
+      descInput.addEventListener('input', (e) => {
+        state.desc = e.target.value;
+        render();
+      });
+
+      themeButtons.forEach((btn) => {
+        btn.addEventListener('click', () => {
+          state.theme = btn.dataset.theme;
+          syncUI();
+          render();
+        });
+      });
+
+      titleSizeSlider.addEventListener('input', (e) => {
+        state.titleSize = Number(e.target.value);
+        titleSizeVal.textContent = `${state.titleSize}px`;
+        render();
+      });
+
+      descSizeSlider.addEventListener('input', (e) => {
+        state.descSize = Number(e.target.value);
+        descSizeVal.textContent = `${state.descSize}px`;
+        render();
+      });
+
+      iconSizeSlider.addEventListener('input', (e) => {
+        state.iconSize = Number(e.target.value);
+        iconSizeVal.textContent = `${state.iconSize}px`;
+        render();
+      });
+
+      resetBtn.addEventListener('click', () => {
+        Object.assign(state, DEFAULTS);
+        syncUI();
+        render();
+        showToast('Restored defaults');
+      });
+
+      safeZoneBtn.addEventListener('click', () => {
+        state.showSafeZone = !state.showSafeZone;
+        safeZoneBtn.setAttribute('aria-pressed', state.showSafeZone ? 'true' : 'false');
+        safeZoneOverlay.classList.toggle('visible', state.showSafeZone);
+        safeZoneDot.classList.toggle('active', state.showSafeZone);
+      });
+
+      downloadBtn.addEventListener('click', exportPNG);
+
+      // Initial render
+      syncUI();
+      render();
+    })();
+  </script>
+</body>
+</html>
