@@ -16,13 +16,17 @@ import com.np.process.domain.movement.MobilitySession
 import com.np.process.domain.movement.MobilitySessionId
 import com.np.process.domain.movement.MovementLoadState
 import com.np.process.domain.movement.MovementPolicies
+import com.np.process.domain.movement.MovementQueuePolicies
 import com.np.process.domain.movement.MovementRepository
+import com.np.process.domain.movement.MovementSection
 import com.np.process.domain.movement.MovementSummary
+import com.np.process.domain.movement.MovementWorkoutItem
 import com.np.process.domain.movement.RpeScore
 import com.np.process.domain.movement.RunningSession
 import com.np.process.domain.movement.RunningSessionId
 import com.np.process.domain.movement.StrengthSession
 import com.np.process.domain.movement.StrengthSessionId
+import com.np.process.domain.movement.WorkoutQueueItemId
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.ExperimentalCoroutinesApi
 import kotlinx.coroutines.flow.Flow
@@ -107,7 +111,7 @@ class MovementViewModelTest {
             assertEquals(5.0, afterRuns.trendPoints.last().distanceKm.value, 0.0)
 
             // Update weekly target
-            viewModel.onEvent(MovementEvent.OpenWeeklyTargetEditor)
+            viewModel.onEvent(MovementEvent.OpenWeeklyTargetEditor(MovementSection.RUNNING))
             viewModel.onEvent(MovementEvent.UpdateWeeklyTarget(4))
             viewModel.onEvent(MovementEvent.SaveWeeklyTarget)
             assertEquals(4, (viewModel.uiState.value as MovementUiState.Content).weeklyProgress.targetRunsPerWeek)
@@ -153,6 +157,74 @@ class MovementViewModelTest {
             assertTrue(recovered.mobilitySessions.size == 1)
         }
 
+    @Test
+    fun nextOnDate_andWorkoutQueue_completeAdvanceReopenAndRhythmTarget() =
+        runTest {
+            val movementRepo = FakeMovementRepository()
+            val viewModel = MovementViewModel(movementRepo, FakeMeRepository(), TimeProvider(fixedClock))
+            backgroundScope.launch(UnconfinedTestDispatcher(testScheduler)) {
+                viewModel.uiState.collect {}
+            }
+
+            // Toggle Next-On Tomorrow on Running, then custom date, then clear
+            val today = LocalDate.of(2026, 12, 2)
+            viewModel.onEvent(MovementEvent.SetNextOnTomorrow(MovementSection.RUNNING))
+            assertEquals(
+                today.plusDays(1),
+                (viewModel.uiState.value as MovementUiState.Content).weeklyProgress.nextOnDate,
+            )
+            viewModel.onEvent(MovementEvent.SetNextOnTomorrow(MovementSection.RUNNING))
+            assertNull((viewModel.uiState.value as MovementUiState.Content).weeklyProgress.nextOnDate)
+
+            viewModel.onEvent(MovementEvent.SelectNextOnDate(MovementSection.STRENGTH, today.plusDays(5)))
+            assertEquals(
+                today.plusDays(5),
+                (viewModel.uiState.value as MovementUiState.Content).strengthProgress.nextOnDate,
+            )
+            viewModel.onEvent(MovementEvent.ClearNextOnDate(MovementSection.STRENGTH))
+            assertNull((viewModel.uiState.value as MovementUiState.Content).strengthProgress.nextOnDate)
+
+            // Set Strength weekly target to 2
+            viewModel.onEvent(MovementEvent.OpenWeeklyTargetEditor(MovementSection.STRENGTH))
+            viewModel.onEvent(MovementEvent.UpdateWeeklyTarget(2))
+            viewModel.onEvent(MovementEvent.SaveWeeklyTarget)
+            assertEquals(2, (viewModel.uiState.value as MovementUiState.Content).strengthProgress.targetPerWeek)
+
+            // Add 2 workouts to Strength queue, complete first -> auto logs Strength session
+            viewModel.onEvent(MovementEvent.OpenWorkoutEditor(MovementSection.STRENGTH))
+            viewModel.onEvent(MovementEvent.UpdateWorkoutTitle("Push Day"))
+            viewModel.onEvent(MovementEvent.UpdateWorkoutNotes("Bench + Dips"))
+            viewModel.onEvent(MovementEvent.SaveWorkoutItem)
+
+            viewModel.onEvent(MovementEvent.OpenWorkoutEditor(MovementSection.STRENGTH))
+            viewModel.onEvent(MovementEvent.UpdateWorkoutTitle("Pull Day"))
+            viewModel.onEvent(MovementEvent.SaveWorkoutItem)
+
+            val beforeComplete = viewModel.uiState.value as MovementUiState.Content
+            val currentWorkout = MovementQueuePolicies.currentWorkoutFor(beforeComplete.workoutQueueItems, MovementSection.STRENGTH)
+            assertEquals("Push Day", currentWorkout?.title)
+
+            viewModel.onEvent(MovementEvent.CompleteAndAdvanceWorkout(currentWorkout!!))
+            val afterComplete = viewModel.uiState.value as MovementUiState.Content
+            assertEquals(1, afterComplete.strengthSessions.size)
+            assertEquals("Push Day", afterComplete.strengthSessions.first().routineLabel)
+            assertEquals("Bench + Dips", afterComplete.strengthSessions.first().notes)
+            assertEquals(1, afterComplete.strengthProgress.completedThisWeek)
+            assertEquals(
+                "Pull Day",
+                MovementQueuePolicies.currentWorkoutFor(afterComplete.workoutQueueItems, MovementSection.STRENGTH)?.title,
+            )
+
+            // Reopen completed workout without altering logged sessions
+            viewModel.onEvent(MovementEvent.ReopenWorkoutItem(currentWorkout.id))
+            val afterReopen = viewModel.uiState.value as MovementUiState.Content
+            assertEquals(1, afterReopen.strengthSessions.size)
+            assertEquals(
+                2,
+                MovementQueuePolicies.activeQueueFor(afterReopen.workoutQueueItems, MovementSection.STRENGTH).size,
+            )
+        }
+
     private class FakeMovementRepository(
         var failWrites: Boolean = false,
     ) : MovementRepository {
@@ -167,9 +239,139 @@ class MovementViewModelTest {
             flow.value = MovementLoadState.Loaded(current)
         }
 
-        override suspend fun setWeeklyRunTarget(target: Int): Result<Unit> {
+        override suspend fun setWeeklyTarget(
+            section: MovementSection,
+            target: Int,
+        ): Result<Unit> {
             if (failWrites) return Result.failure(IOException("write failed"))
-            current = current.copy(weeklyRunTarget = MovementPolicies.clampWeeklyTarget(target))
+            current =
+                when (section) {
+                    MovementSection.RUNNING ->
+                        current.copy(weeklyRunTarget = MovementPolicies.clampWeeklyTarget(target))
+                    MovementSection.STRENGTH ->
+                        current.copy(weeklyStrengthTarget = MovementQueuePolicies.clampOptionalWeeklyTarget(target))
+                    MovementSection.MOBILITY ->
+                        current.copy(weeklyMobilityTarget = MovementQueuePolicies.clampOptionalWeeklyTarget(target))
+                }
+            flow.value = MovementLoadState.Loaded(current)
+            return Result.success(Unit)
+        }
+
+        override suspend fun setNextOnDate(
+            section: MovementSection,
+            date: LocalDate?,
+        ): Result<Unit> {
+            if (failWrites) return Result.failure(IOException("write failed"))
+            current =
+                when (section) {
+                    MovementSection.RUNNING -> current.copy(runningNextOnDate = date)
+                    MovementSection.STRENGTH -> current.copy(strengthNextOnDate = date)
+                    MovementSection.MOBILITY -> current.copy(mobilityNextOnDate = date)
+                }
+            flow.value = MovementLoadState.Loaded(current)
+            return Result.success(Unit)
+        }
+
+        override suspend fun upsertWorkoutItem(
+            id: WorkoutQueueItemId?,
+            section: MovementSection,
+            title: String,
+            notes: String?,
+        ): Result<Unit> {
+            if (failWrites) return Result.failure(IOException("write failed"))
+            val existing = id?.let { targetId -> current.workoutQueueItems.find { it.id == targetId } }
+            val resolvedId = existing?.id ?: WorkoutQueueItemId(nextId++)
+            val nextOrder =
+                existing?.sortOrder
+                    ?: (MovementQueuePolicies.activeQueueFor(current.workoutQueueItems, section).maxOfOrNull { it.sortOrder }?.plus(1) ?: 0)
+            val updated =
+                MovementWorkoutItem(
+                    id = resolvedId,
+                    section = existing?.section ?: section,
+                    title = title,
+                    notes = notes,
+                    isCompleted = existing?.isCompleted ?: false,
+                    sortOrder = nextOrder,
+                    completedAtEpochMillis = existing?.completedAtEpochMillis,
+                    updatedAtEpochMillis = tick++,
+                )
+            current =
+                current.copy(
+                    workoutQueueItems = current.workoutQueueItems.filterNot { it.id == resolvedId } + updated,
+                )
+            flow.value = MovementLoadState.Loaded(current)
+            return Result.success(Unit)
+        }
+
+        override suspend fun deleteWorkoutItem(id: WorkoutQueueItemId): Result<Unit> {
+            current = current.copy(workoutQueueItems = current.workoutQueueItems.filterNot { it.id == id })
+            flow.value = MovementLoadState.Loaded(current)
+            return Result.success(Unit)
+        }
+
+        override suspend fun moveWorkoutUp(
+            section: MovementSection,
+            id: WorkoutQueueItemId,
+        ): Result<Unit> {
+            val reordered = MovementQueuePolicies.moveWorkoutUp(current.workoutQueueItems, section, id)
+            val byId = reordered.associateBy { it.id }
+            current = current.copy(workoutQueueItems = current.workoutQueueItems.map { byId[it.id] ?: it })
+            flow.value = MovementLoadState.Loaded(current)
+            return Result.success(Unit)
+        }
+
+        override suspend fun moveWorkoutDown(
+            section: MovementSection,
+            id: WorkoutQueueItemId,
+        ): Result<Unit> {
+            val reordered = MovementQueuePolicies.moveWorkoutDown(current.workoutQueueItems, section, id)
+            val byId = reordered.associateBy { it.id }
+            current = current.copy(workoutQueueItems = current.workoutQueueItems.map { byId[it.id] ?: it })
+            flow.value = MovementLoadState.Loaded(current)
+            return Result.success(Unit)
+        }
+
+        override suspend fun completeAndAdvanceWorkout(
+            id: WorkoutQueueItemId,
+            today: LocalDate,
+        ): Result<Unit> {
+            val item = current.workoutQueueItems.find { it.id == id } ?: return Result.failure(IOException("missing"))
+            val updated =
+                item.copy(
+                    isCompleted = true,
+                    completedAtEpochMillis = tick++,
+                    updatedAtEpochMillis = tick++,
+                )
+            current =
+                current.copy(
+                    workoutQueueItems = current.workoutQueueItems.filterNot { it.id == id } + updated,
+                )
+            if (item.section == MovementSection.MOBILITY) {
+                upsertMobilitySession(null, today, item.title, null, item.notes)
+            } else {
+                upsertStrengthSession(null, today, item.title, item.notes, null)
+            }
+            return Result.success(Unit)
+        }
+
+        override suspend fun reopenWorkoutItem(id: WorkoutQueueItemId): Result<Unit> {
+            val item = current.workoutQueueItems.find { it.id == id } ?: return Result.success(Unit)
+            val nextOrder =
+                MovementQueuePolicies.activeQueueFor(current.workoutQueueItems, item.section)
+                    .maxOfOrNull { it.sortOrder }
+                    ?.plus(1)
+                    ?: 0
+            val updated =
+                item.copy(
+                    isCompleted = false,
+                    completedAtEpochMillis = null,
+                    sortOrder = nextOrder,
+                    updatedAtEpochMillis = tick++,
+                )
+            current =
+                current.copy(
+                    workoutQueueItems = current.workoutQueueItems.filterNot { it.id == id } + updated,
+                )
             flow.value = MovementLoadState.Loaded(current)
             return Result.success(Unit)
         }

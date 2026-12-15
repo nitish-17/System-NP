@@ -12,6 +12,7 @@ Serve as the home overview (**Screen 1**) of **System - NP**, uniting overall pr
   - Displayed directly above the **Level** / **XP** progress card using the same compact card and horizontal progress bar layout without extra clutter.
   - Shown **only** when both **Date of Birth** and **Life Expectancy** are populated in **Me** (and **Date of Birth** is on or before Today); omitted completely otherwise.
   - Computes total expected weeks from **Date of Birth** to `Date of Birth + Life Expectancy` years and elapsed weeks up to Today (clamped to `[0, total]` so remaining weeks never drop below `0`), displaying `TIME LEFT: - <weeks> weeks` alongside elapsed vs. total weeks progress.
+  - Directly below the **Life Progress** heading, displays `7` equal-width dashes (`Monday` through `Sunday`) spanning the same width and bar thickness as the weeks bar: days from `Monday` through Today (elapsed + active day of the current week) use the theme accent blue, while remaining days through `Sunday` use muted grey (adapting to **Light** and **Dark** **Theme Mode**), updating automatically when midnight passes.
 - **Single Overall Level & XP Progress:**
   - Uses a fixed `1000 XP` per **Level** indefinitely (`Level 1 = 0–999 XP`, `Level 2 = 1000–1999 XP`, and so on).
   - Displays current **Level**, total **XP**, and progress within the current `1000 XP` tier (e.g., `350 / 1000 XP to Level 2`).
@@ -50,7 +51,7 @@ Serve as the home overview (**Screen 1**) of **System - NP**, uniting overall pr
   - Displays a **Load earlier** action at the bottom whenever records exist prior to the currently loaded window, extending lookback by `7` additional days per tap so initial opens stay fast across years of history.
 - **Up Next Today:**
   - Lightweight read-only daily cues pointing to actionable items without inline logging forms:
-    - **Movement:** Remaining runs toward the user's **Weekly Zone-2 Rhythm** target for the current Monday–Sunday week when below target and zero **Running** **Movement Sessions** have been logged Today (suppressed for the rest of Today once a **Running** session is logged Today).
+    - **Movement:** Single consolidated cue covering active **Movement** **Sections** (**Running**, **Strength**, **Mobility**) whenever `1` or more sections have a weekly target greater than `0`, are below their Monday–Sunday weekly target, have zero sessions logged for that section Today, and are not suppressed by a future **Next-On Date** (`Today < Next-On Date`); tapping opens the first eligible **Section**.
     - **Responsibilities:** Single consolidated prompt showing remaining uncompleted due **Tasks** and **Routines** for Today (cleared automatically once Today is done).
     - **Finances:** Consolidated cue when one or more active **Recurring Bills** with a due day are unpaid this cycle and due within `3` days (or overdue in the current cycle).
     - **Growth:** Consolidated cue when active Growth work exists (upcoming **Cert / Talk** within `7` days, `Active` **Venture**, or `In Progress` **Learning Topic**) and zero **Growth** activity is logged Today.

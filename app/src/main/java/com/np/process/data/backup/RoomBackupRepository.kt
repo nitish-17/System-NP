@@ -52,6 +52,7 @@ class RoomBackupRepository(
                         runningSessions = backupDao.getAllRunningSessions().map { it.toBackup() },
                         strengthSessions = backupDao.getAllStrengthSessions().map { it.toBackup() },
                         mobilitySessions = backupDao.getAllMobilitySessions().map { it.toBackup() },
+                        movementWorkoutItems = backupDao.getAllMovementWorkoutItems().map { it.toBackup() },
                         journalEntries = backupDao.getAllJournalEntries().map { it.toBackup() },
                         personalPrinciples = backupDao.getAllPersonalPrinciples().map { it.toBackup() },
                         writingPieces = backupDao.getAllWritingPieces().map { it.toBackup() },
@@ -98,6 +99,7 @@ class RoomBackupRepository(
                 backupDao.insertRunningSessions(payload.runningSessions.map { it.toEntity() })
                 backupDao.insertStrengthSessions(payload.strengthSessions.map { it.toEntity() })
                 backupDao.insertMobilitySessions(payload.mobilitySessions.map { it.toEntity() })
+                backupDao.insertMovementWorkoutItems(payload.movementWorkoutItems.map { it.toEntity() })
                 backupDao.insertJournalEntries(payload.journalEntries.map { it.toEntity() })
                 backupDao.insertPersonalPrinciples(payload.personalPrinciples.map { it.toEntity() })
                 backupDao.insertWritingPieces(payload.writingPieces.map { it.toEntity() })
@@ -165,6 +167,7 @@ class RoomBackupRepository(
         backupDao.deleteRunningSessions()
         backupDao.deleteStrengthSessions()
         backupDao.deleteMobilitySessions()
+        backupDao.deleteMovementWorkoutItems()
         backupDao.deleteJournalEntries()
         backupDao.deletePersonalPrinciples()
         backupDao.deleteWritingPieces()
@@ -197,6 +200,11 @@ class RoomBackupRepository(
             dashboardPromoted = prefs[ProcessPreferenceKeys.DASHBOARD_PROMOTED],
             scratchpadPromoted = prefs[ProcessPreferenceKeys.SCRATCHPAD_PROMOTED],
             weeklyRunTarget = prefs[ProcessPreferenceKeys.MOVEMENT_WEEKLY_RUN_TARGET],
+            weeklyStrengthTarget = prefs[ProcessPreferenceKeys.MOVEMENT_WEEKLY_STRENGTH_TARGET],
+            weeklyMobilityTarget = prefs[ProcessPreferenceKeys.MOVEMENT_WEEKLY_MOBILITY_TARGET],
+            runningNextOnEpochDay = prefs[ProcessPreferenceKeys.MOVEMENT_RUNNING_NEXT_ON_EPOCH_DAY],
+            strengthNextOnEpochDay = prefs[ProcessPreferenceKeys.MOVEMENT_STRENGTH_NEXT_ON_EPOCH_DAY],
+            mobilityNextOnEpochDay = prefs[ProcessPreferenceKeys.MOVEMENT_MOBILITY_NEXT_ON_EPOCH_DAY],
             hobbiesSeeded = prefs[ProcessPreferenceKeys.HOBBIES_SEEDED],
             musicScheduleDays = prefs[ProcessPreferenceKeys.HOBBY_MUSIC_DAYS],
             artScheduleDays = prefs[ProcessPreferenceKeys.HOBBY_ART_DAYS],
@@ -219,6 +227,11 @@ class RoomBackupRepository(
         backup.dashboardPromoted?.let { prefs[ProcessPreferenceKeys.DASHBOARD_PROMOTED] = it }
         backup.scratchpadPromoted?.let { prefs[ProcessPreferenceKeys.SCRATCHPAD_PROMOTED] = it }
         backup.weeklyRunTarget?.let { prefs[ProcessPreferenceKeys.MOVEMENT_WEEKLY_RUN_TARGET] = it }
+        backup.weeklyStrengthTarget?.let { prefs[ProcessPreferenceKeys.MOVEMENT_WEEKLY_STRENGTH_TARGET] = it }
+        backup.weeklyMobilityTarget?.let { prefs[ProcessPreferenceKeys.MOVEMENT_WEEKLY_MOBILITY_TARGET] = it }
+        backup.runningNextOnEpochDay?.let { prefs[ProcessPreferenceKeys.MOVEMENT_RUNNING_NEXT_ON_EPOCH_DAY] = it }
+        backup.strengthNextOnEpochDay?.let { prefs[ProcessPreferenceKeys.MOVEMENT_STRENGTH_NEXT_ON_EPOCH_DAY] = it }
+        backup.mobilityNextOnEpochDay?.let { prefs[ProcessPreferenceKeys.MOVEMENT_MOBILITY_NEXT_ON_EPOCH_DAY] = it }
         prefs[ProcessPreferenceKeys.HOBBIES_SEEDED] = true
         backup.musicScheduleDays?.let { prefs[ProcessPreferenceKeys.HOBBY_MUSIC_DAYS] = it }
         backup.artScheduleDays?.let { prefs[ProcessPreferenceKeys.HOBBY_ART_DAYS] = it }

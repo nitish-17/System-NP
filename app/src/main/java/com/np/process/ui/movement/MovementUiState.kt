@@ -3,11 +3,15 @@ package com.np.process.ui.movement
 import com.np.process.domain.me.WeightSnapshot
 import com.np.process.domain.movement.MobilitySession
 import com.np.process.domain.movement.MobilitySessionId
+import com.np.process.domain.movement.MovementSection
+import com.np.process.domain.movement.MovementWorkoutItem
 import com.np.process.domain.movement.RunningSession
 import com.np.process.domain.movement.RunningSessionId
 import com.np.process.domain.movement.StrengthSession
 import com.np.process.domain.movement.StrengthSessionId
+import com.np.process.domain.movement.WeeklyRhythmProgress
 import com.np.process.domain.movement.WeeklyZone2Progress
+import com.np.process.domain.movement.WorkoutQueueItemId
 import java.time.LocalDate
 
 // State: state/movement.md#4-screen-states
@@ -17,10 +21,15 @@ sealed interface MovementUiState {
     data class Content(
         val latestWeight: WeightSnapshot?,
         val weeklyProgress: WeeklyZone2Progress,
+        val strengthProgress: WeeklyRhythmProgress,
+        val mobilityProgress: WeeklyRhythmProgress,
         val trendPoints: List<RunningSession>,
         val runningSessions: List<RunningSession>,
         val strengthSessions: List<StrengthSession>,
         val mobilitySessions: List<MobilitySession>,
+        val workoutQueueItems: List<MovementWorkoutItem>,
+        val completedWorkoutsExpanded: Map<MovementSection, Boolean> = emptyMap(),
+        val nextOnDatePickerSection: MovementSection? = null,
         val activeEditor: ActiveMovementEditor? = null,
         val pendingDelete: PendingMovementDelete? = null,
         val inlineErrorMessage: String? = null,
@@ -70,7 +79,19 @@ sealed interface ActiveMovementEditor {
     ) : ActiveMovementEditor
 
     data class WeeklyTargetEditor(
+        val section: MovementSection,
         val target: Int,
+        val saveError: String? = null,
+        val isSaving: Boolean = false,
+    ) : ActiveMovementEditor
+
+    data class WorkoutQueueEditor(
+        val itemId: WorkoutQueueItemId?,
+        val section: MovementSection,
+        val isCompleted: Boolean = false,
+        val titleInput: String,
+        val notesInput: String,
+        val titleError: String? = null,
         val saveError: String? = null,
         val isSaving: Boolean = false,
     ) : ActiveMovementEditor
@@ -82,6 +103,8 @@ sealed interface PendingMovementDelete {
     data class Strength(val session: StrengthSession) : PendingMovementDelete
 
     data class Mobility(val session: MobilitySession) : PendingMovementDelete
+
+    data class WorkoutItem(val item: MovementWorkoutItem) : PendingMovementDelete
 }
 
 sealed interface MovementEvent {
@@ -95,7 +118,12 @@ sealed interface MovementEvent {
 
     data class OpenMobilityEditor(val session: MobilitySession? = null) : MovementEvent
 
-    data object OpenWeeklyTargetEditor : MovementEvent
+    data class OpenWeeklyTargetEditor(val section: MovementSection) : MovementEvent
+
+    data class OpenWorkoutEditor(
+        val section: MovementSection,
+        val item: MovementWorkoutItem? = null,
+    ) : MovementEvent
 
     data object CloseEditor : MovementEvent
 
@@ -135,11 +163,48 @@ sealed interface MovementEvent {
 
     data object SaveWeeklyTarget : MovementEvent
 
+    data class SetNextOnTomorrow(val section: MovementSection) : MovementEvent
+
+    data class OpenNextOnDatePicker(val section: MovementSection) : MovementEvent
+
+    data class SelectNextOnDate(
+        val section: MovementSection,
+        val date: LocalDate,
+    ) : MovementEvent
+
+    data object CloseNextOnDatePicker : MovementEvent
+
+    data class ClearNextOnDate(val section: MovementSection) : MovementEvent
+
+    data class UpdateWorkoutTitle(val input: String) : MovementEvent
+
+    data class UpdateWorkoutNotes(val input: String) : MovementEvent
+
+    data object SaveWorkoutItem : MovementEvent
+
+    data class MoveWorkoutUp(
+        val section: MovementSection,
+        val id: WorkoutQueueItemId,
+    ) : MovementEvent
+
+    data class MoveWorkoutDown(
+        val section: MovementSection,
+        val id: WorkoutQueueItemId,
+    ) : MovementEvent
+
+    data class CompleteAndAdvanceWorkout(val item: MovementWorkoutItem) : MovementEvent
+
+    data class ReopenWorkoutItem(val id: WorkoutQueueItemId) : MovementEvent
+
+    data class ToggleCompletedWorkouts(val section: MovementSection) : MovementEvent
+
     data class RequestDeleteRunning(val session: RunningSession) : MovementEvent
 
     data class RequestDeleteStrength(val session: StrengthSession) : MovementEvent
 
     data class RequestDeleteMobility(val session: MobilitySession) : MovementEvent
+
+    data class RequestDeleteWorkoutItem(val item: MovementWorkoutItem) : MovementEvent
 
     data object CancelDelete : MovementEvent
 

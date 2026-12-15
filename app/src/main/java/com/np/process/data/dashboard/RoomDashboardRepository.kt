@@ -58,6 +58,9 @@ import com.np.process.domain.me.WeightSnapshot
 import com.np.process.domain.mind.JournalEntry
 import com.np.process.domain.mind.WritingPiece
 import com.np.process.domain.movement.MovementPolicies
+import com.np.process.domain.movement.MovementQueuePolicies
+import com.np.process.domain.movement.MovementWorkoutItem
+import com.np.process.domain.movement.WeeklyRhythmProgress
 import com.np.process.domain.movement.WeeklyZone2Progress
 import com.np.process.domain.people.CatchUpLog
 import com.np.process.domain.people.PeopleCueRecommendation
@@ -172,14 +175,50 @@ class RoomDashboardRepository(
                     )
                 }
 
-            val weeklyAndResponsibilitiesFlow =
+            val movementWeeklyFlow =
                 combine(
                     movementDao.observeRunCountInRange(weekStart.toEpochDay(), weekEnd.toEpochDay()),
-                    MovementPreferences.observeWeeklyRunTarget(dataStore),
+                    movementDao.observeStrengthCountInRange(weekStart.toEpochDay(), weekEnd.toEpochDay()),
+                    movementDao.observeMobilityCountInRange(weekStart.toEpochDay(), weekEnd.toEpochDay()),
+                    movementDao.observePendingWorkoutQueueItems(),
+                    MovementPreferences.observeSettings(dataStore),
+                ) { runsThisWeek, strengthThisWeek, mobilityThisWeek, pendingWorkouts, settings ->
+                    MovementWeeklySnapshot(
+                        weeklyZone2Progress =
+                            WeeklyZone2Progress(
+                                runsThisWeek = runsThisWeek,
+                                targetRunsPerWeek = MovementPolicies.clampWeeklyTarget(settings.runTarget),
+                                weekStart = weekStart,
+                                weekEnd = weekEnd,
+                                nextOnDate = MovementQueuePolicies.activeNextOnDate(settings.runningNextOnDate, today),
+                            ),
+                        weeklyStrengthProgress =
+                            WeeklyRhythmProgress(
+                                completedThisWeek = strengthThisWeek,
+                                targetPerWeek = MovementQueuePolicies.clampOptionalWeeklyTarget(settings.strengthTarget),
+                                weekStart = weekStart,
+                                weekEnd = weekEnd,
+                                nextOnDate = MovementQueuePolicies.activeNextOnDate(settings.strengthNextOnDate, today),
+                            ),
+                        weeklyMobilityProgress =
+                            WeeklyRhythmProgress(
+                                completedThisWeek = mobilityThisWeek,
+                                targetPerWeek = MovementQueuePolicies.clampOptionalWeeklyTarget(settings.mobilityTarget),
+                                weekStart = weekStart,
+                                weekEnd = weekEnd,
+                                nextOnDate = MovementQueuePolicies.activeNextOnDate(settings.mobilityNextOnDate, today),
+                            ),
+                        pendingWorkouts = pendingWorkouts.map { it.toDomain() },
+                    )
+                }
+
+            val weeklyAndResponsibilitiesFlow =
+                combine(
+                    movementWeeklyFlow,
                     responsibilitiesDao.observeTasks(),
                     responsibilitiesDao.observeRoutines(),
                     responsibilitiesDao.observeCompletions(),
-                ) { runsThisWeek, target, taskEntities, routineEntities, completionEntities ->
+                ) { movementWeekly, taskEntities, routineEntities, completionEntities ->
                     val summary =
                         ResponsibilitiesSummary(
                             tasks = taskEntities.map { it.toDomain() },
@@ -187,13 +226,7 @@ class RoomDashboardRepository(
                             routineCompletions = completionEntities.map { it.toDomain() },
                         )
                     WeeklyAndResponsibilitiesSnapshot(
-                        weeklyZone2Progress =
-                            WeeklyZone2Progress(
-                                runsThisWeek = runsThisWeek,
-                                targetRunsPerWeek = MovementPolicies.clampWeeklyTarget(target),
-                                weekStart = weekStart,
-                                weekEnd = weekEnd,
-                            ),
+                        movementWeekly = movementWeekly,
                         completedTasksToday = ResponsibilitiesPolicies.todayCompletedTasks(summary.tasks, today),
                         completedRoutinesToday =
                             ResponsibilitiesPolicies.todayCompletedRoutines(
@@ -321,8 +354,13 @@ class RoomDashboardRepository(
                     DashboardPolicies.buildUpNextCues(
                         today = today,
                         nowTime = timeProvider.currentTime(),
-                        weeklyZone2Progress = weeklyAndResp.weeklyZone2Progress,
+                        weeklyZone2Progress = weeklyAndResp.movementWeekly.weeklyZone2Progress,
+                        weeklyStrengthProgress = weeklyAndResp.movementWeekly.weeklyStrengthProgress,
+                        weeklyMobilityProgress = weeklyAndResp.movementWeekly.weeklyMobilityProgress,
                         todayRunsCount = movementToday.first.size,
+                        todayStrengthCount = movementToday.second.size,
+                        todayMobilityCount = movementToday.third.size,
+                        pendingMovementWorkouts = weeklyAndResp.movementWeekly.pendingWorkouts,
                         todayMeals = meAndFoodToday.meals,
                         todayJournalCount = mindHobbies.journals.size,
                         hasWeightSnapshot = meAndFoodToday.hasWeightSnapshot,
@@ -399,8 +437,15 @@ class RoomDashboardRepository(
         val pendingHobbyLessons: List<HobbyLesson>,
     )
 
-    private data class WeeklyAndResponsibilitiesSnapshot(
+    private data class MovementWeeklySnapshot(
         val weeklyZone2Progress: WeeklyZone2Progress,
+        val weeklyStrengthProgress: WeeklyRhythmProgress,
+        val weeklyMobilityProgress: WeeklyRhythmProgress,
+        val pendingWorkouts: List<MovementWorkoutItem>,
+    )
+
+    private data class WeeklyAndResponsibilitiesSnapshot(
+        val movementWeekly: MovementWeeklySnapshot,
         val completedTasksToday: List<ResponsibilityTask>,
         val completedRoutinesToday: List<Pair<ResponsibilityRoutine, RoutineCompletion>>,
         val remainingResponsibilitiesCount: Int,

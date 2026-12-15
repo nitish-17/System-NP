@@ -95,6 +95,14 @@ class MePoliciesTest {
             )!!
         assertEquals(exceeded.totalWeeks, exceeded.elapsedWeeks)
         assertEquals(0L, exceeded.remainingWeeks)
+
+        // Mon..Sun day-of-week active count (2026-12-14 is Mon .. 2026-12-20 is Sun)
+        val monday = LocalDate.of(2026, 12, 14)
+        val tuesday = LocalDate.of(2026, 12, 15)
+        val sunday = LocalDate.of(2026, 12, 20)
+        assertEquals(1, MePolicies.computeLifeProgress(LocalDate.of(1996, 12, 2), LifeExpectancyYears(80), monday)!!.activeDaysInWeek)
+        assertEquals(2, MePolicies.computeLifeProgress(LocalDate.of(1996, 12, 2), LifeExpectancyYears(80), tuesday)!!.activeDaysInWeek)
+        assertEquals(7, MePolicies.computeLifeProgress(LocalDate.of(1996, 12, 2), LifeExpectancyYears(80), sunday)!!.activeDaysInWeek)
     }
 
     @Test

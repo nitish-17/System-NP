@@ -36,7 +36,12 @@ data class LifeProgress(
     val elapsedWeeks: Long,
     val remainingWeeks: Long,
     val lifeExpectancyYears: Int,
-)
+    val activeDaysInWeek: Int = 1,
+) {
+    companion object {
+        const val DAYS_PER_WEEK = 7
+    }
+}
 
 data class WeightSnapshot(
     val id: WeightSnapshotId,

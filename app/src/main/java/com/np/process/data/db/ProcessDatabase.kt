@@ -30,6 +30,7 @@ import com.np.process.data.mind.PersonalPrincipleEntity
 import com.np.process.data.mind.WritingPieceEntity
 import com.np.process.data.movement.MobilitySessionEntity
 import com.np.process.data.movement.MovementDao
+import com.np.process.data.movement.MovementWorkoutItemEntity
 import com.np.process.data.movement.RunningSessionEntity
 import com.np.process.data.movement.StrengthSessionEntity
 import com.np.process.data.people.CatchUpLogEntity
@@ -57,6 +58,7 @@ import com.np.process.data.xp.XpProfileEntity
         RunningSessionEntity::class,
         StrengthSessionEntity::class,
         MobilitySessionEntity::class,
+        MovementWorkoutItemEntity::class,
         XpProfileEntity::class,
         JournalEntryEntity::class,
         PersonalPrincipleEntity::class,
@@ -82,7 +84,7 @@ import com.np.process.data.xp.XpProfileEntity
         ScratchpadEntity::class,
         ItemStepEntity::class,
     ],
-    version = 2,
+    version = 3,
     exportSchema = true,
 )
 abstract class ProcessDatabase : RoomDatabase() {

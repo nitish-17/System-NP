@@ -16,26 +16,96 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import com.np.process.domain.movement.MobilitySession
+import com.np.process.domain.movement.MovementQueuePolicies
+import com.np.process.domain.movement.MovementSection
 import com.np.process.domain.movement.StrengthSession
+import com.np.process.domain.movement.WeeklyRhythmProgress
 import com.np.process.ui.common.ProcessChevron
 import com.np.process.ui.common.ProcessEmptyState
 import com.np.process.ui.common.formatDisplayDate
 import com.np.process.ui.common.groupedCardItems
 import com.np.process.ui.common.processSectionHeaderItem
+import com.np.process.ui.common.processSectionSpacer
 import com.np.process.ui.theme.ProcessSpacing
 import com.np.process.ui.theme.ProcessTokens
 import com.np.process.ui.theme.tabular
 
-internal fun LazyListScope.strengthSectionItems(
-    sessions: List<StrengthSession>,
+private fun LazyListScope.rhythmAndQueueItems(
+    section: MovementSection,
+    eyebrow: String,
+    progress: WeeklyRhythmProgress,
+    state: MovementUiState.Content,
     onEvent: (MovementEvent) -> Unit,
 ) {
+    val pendingQueue = MovementQueuePolicies.activeQueueFor(state.workoutQueueItems, section)
+    val completedWorkouts = MovementQueuePolicies.completedHistoryFor(state.workoutQueueItems, section)
+    val currentWorkout = pendingQueue.firstOrNull()
+    val completedExpanded = state.completedWorkoutsExpanded[section] == true
+    val prefix = section.name.lowercase()
+
+    item(key = "${prefix}_weekly_rhythm", contentType = "weekly_rhythm") {
+        MovementRhythmCard(
+            eyebrow = eyebrow,
+            completedThisWeek = progress.completedThisWeek,
+            targetPerWeek = progress.targetPerWeek,
+            weekStart = progress.weekStart,
+            weekEnd = progress.weekEnd,
+            unitSingular = "session",
+            unitPlural = "sessions",
+            nextOnDate = progress.nextOnDate,
+            today = state.today,
+            onToggleTomorrow = { onEvent(MovementEvent.SetNextOnTomorrow(section)) },
+            onPickNextOnDate = { onEvent(MovementEvent.OpenNextOnDatePicker(section)) },
+            onClearNextOnDate = { onEvent(MovementEvent.ClearNextOnDate(section)) },
+            onEditTarget = { onEvent(MovementEvent.OpenWeeklyTargetEditor(section)) },
+        )
+    }
+
+    processSectionSpacer(key = "${prefix}_current_gap")
+
+    item(key = "${prefix}_current_workout", contentType = "current_workout") {
+        CurrentWorkoutCard(
+            section = section,
+            currentWorkout = currentWorkout,
+            onCompleteAndAdvance = { workout -> onEvent(MovementEvent.CompleteAndAdvanceWorkout(workout)) },
+            onAddWorkout = { onEvent(MovementEvent.OpenWorkoutEditor(section)) },
+        )
+    }
+
+    processSectionSpacer(key = "${prefix}_queue_gap")
+
+    item(key = "${prefix}_workout_queue", contentType = "workout_queue") {
+        WorkoutQueueCard(
+            section = section,
+            pendingQueue = pendingQueue,
+            completedWorkouts = completedWorkouts,
+            completedExpanded = completedExpanded,
+            onToggleCompleted = { onEvent(MovementEvent.ToggleCompletedWorkouts(section)) },
+            onEvent = onEvent,
+        )
+    }
+}
+
+internal fun LazyListScope.strengthSectionItems(
+    state: MovementUiState.Content,
+    onEvent: (MovementEvent) -> Unit,
+) {
+    rhythmAndQueueItems(
+        section = MovementSection.STRENGTH,
+        eyebrow = "Weekly Strength Rhythm",
+        progress = state.strengthProgress,
+        state = state,
+        onEvent = onEvent,
+    )
+
+    val sessions = state.strengthSessions
     processSectionHeaderItem(
         key = "strength_header",
         title = "Strength History",
         count = sessions.size.takeIf { it > 0 },
         actionLabel = "+ Log Strength",
         onAction = { onEvent(MovementEvent.OpenStrengthEditor()) },
+        topSpacing = ProcessSpacing.sectionGap,
     )
 
     if (sessions.isEmpty()) {
@@ -69,15 +139,25 @@ internal fun LazyListScope.strengthSectionItems(
 }
 
 internal fun LazyListScope.mobilitySectionItems(
-    sessions: List<MobilitySession>,
+    state: MovementUiState.Content,
     onEvent: (MovementEvent) -> Unit,
 ) {
+    rhythmAndQueueItems(
+        section = MovementSection.MOBILITY,
+        eyebrow = "Weekly Mobility Rhythm",
+        progress = state.mobilityProgress,
+        state = state,
+        onEvent = onEvent,
+    )
+
+    val sessions = state.mobilitySessions
     processSectionHeaderItem(
         key = "mobility_header",
         title = "Mobility History",
         count = sessions.size.takeIf { it > 0 },
         actionLabel = "+ Log Mobility",
         onAction = { onEvent(MovementEvent.OpenMobilityEditor()) },
+        topSpacing = ProcessSpacing.sectionGap,
     )
 
     if (sessions.isEmpty()) {

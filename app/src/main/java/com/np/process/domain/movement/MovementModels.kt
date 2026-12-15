@@ -22,6 +22,9 @@ value class DurationMinutes(val value: Int)
 @JvmInline
 value class RpeScore(val value: Int)
 
+@JvmInline
+value class WorkoutQueueItemId(val value: Long)
+
 // State: state/movement.md#2-screen-placement--structure
 enum class MovementSection(
     val sectionId: SectionId,
@@ -79,6 +82,26 @@ data class WeeklyZone2Progress(
     val targetRunsPerWeek: Int,
     val weekStart: LocalDate,
     val weekEnd: LocalDate,
+    val nextOnDate: LocalDate? = null,
+)
+
+data class WeeklyRhythmProgress(
+    val completedThisWeek: Int,
+    val targetPerWeek: Int,
+    val weekStart: LocalDate,
+    val weekEnd: LocalDate,
+    val nextOnDate: LocalDate? = null,
+)
+
+data class MovementWorkoutItem(
+    val id: WorkoutQueueItemId,
+    val section: MovementSection,
+    val title: String,
+    val notes: String?,
+    val isCompleted: Boolean,
+    val sortOrder: Int,
+    val completedAtEpochMillis: Long?,
+    val updatedAtEpochMillis: Long,
 )
 
 data class MovementSummary(
@@ -86,4 +109,10 @@ data class MovementSummary(
     val strengthSessions: List<StrengthSession> = emptyList(),
     val mobilitySessions: List<MobilitySession> = emptyList(),
     val weeklyRunTarget: Int = MovementPolicies.DEFAULT_WEEKLY_RUN_TARGET,
+    val weeklyStrengthTarget: Int = MovementQueuePolicies.DEFAULT_OPTIONAL_WEEKLY_TARGET,
+    val weeklyMobilityTarget: Int = MovementQueuePolicies.DEFAULT_OPTIONAL_WEEKLY_TARGET,
+    val runningNextOnDate: LocalDate? = null,
+    val strengthNextOnDate: LocalDate? = null,
+    val mobilityNextOnDate: LocalDate? = null,
+    val workoutQueueItems: List<MovementWorkoutItem> = emptyList(),
 )

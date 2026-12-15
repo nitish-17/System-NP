@@ -20,6 +20,9 @@ class BackupJsonCodecAndPoliciesTest {
                         pinnedScreenIds = listOf("dashboard", "food", "movement"),
                         dashboardPromoted = true,
                         weeklyRunTarget = 4,
+                        weeklyStrengthTarget = 2,
+                        weeklyMobilityTarget = 3,
+                        runningNextOnEpochDay = 20010L,
                         musicScheduleDays = "MONDAY,WEDNESDAY",
                         artScheduleDays = "TUESDAY",
                         financesCurrencyCode = "INR",
@@ -30,6 +33,7 @@ class BackupJsonCodecAndPoliciesTest {
                 weightSnapshots = listOf(BackupWeightSnapshot(1L, 71.2, 20000L, "Morning", 10L)),
                 mealEntries = listOf(BackupMealEntry(2L, 20000L, "LUNCH", "Dal rice", "1 bowl", 780, 20L)),
                 runningSessions = listOf(BackupRunningSession(3L, 20000L, 5.2, 32, 6, "Easy", 30L)),
+                movementWorkoutItems = listOf(BackupMovementWorkoutItem(4L, "STRENGTH", "Push Day", "Dips", false, 0, null, 35L)),
                 routines = listOf(BackupRoutine(10L, "Walk", "DAILY", "", null, "HEALTH", "MORNING", "LOW", null, 40L)),
                 routineCompletions = listOf(BackupRoutineCompletion(11L, 10L, 20000L, 50L)),
                 financialAccounts = listOf(BackupFinancialAccount(20L, "HDFC", "BANK_CASH", null, 60L)),
@@ -50,8 +54,8 @@ class BackupJsonCodecAndPoliciesTest {
         assertEquals(original, decoded)
         val summary = BackupPolicies.buildSummary(decoded)
         assertEquals(9, summary.activityAndLogCount)
-        assertEquals(7, summary.trackerAndPlanCount)
-        assertEquals(16, summary.totalRecords)
+        assertEquals(8, summary.trackerAndPlanCount)
+        assertEquals(17, summary.totalRecords)
     }
 
     @Test

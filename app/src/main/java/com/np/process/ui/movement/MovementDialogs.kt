@@ -11,16 +11,25 @@ import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.text.KeyboardActions
+import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.focus.FocusDirection
+import androidx.compose.ui.platform.LocalFocusManager
 import androidx.compose.ui.semantics.Role
+import androidx.compose.ui.text.input.ImeAction
 import androidx.compose.ui.unit.dp
+import com.np.process.domain.movement.MobilityPreset
 import com.np.process.domain.movement.MovementPolicies
+import com.np.process.domain.movement.MovementQueuePolicies
+import com.np.process.domain.movement.MovementSection
 import com.np.process.ui.common.ProcessChip
 import com.np.process.ui.common.ProcessConfirmDialog
 import com.np.process.ui.common.ProcessFormDialog
@@ -59,6 +68,12 @@ internal fun MovementEditorHost(
             )
         is ActiveMovementEditor.WeeklyTargetEditor ->
             WeeklyTargetDialog(editor = editor, onEvent = onEvent)
+        is ActiveMovementEditor.WorkoutQueueEditor ->
+            WorkoutQueueEditorDialog(
+                editor = editor,
+                existingItem = editor.itemId?.let { id -> state.workoutQueueItems.find { it.id == id } },
+                onEvent = onEvent,
+            )
     }
 }
 
@@ -68,6 +83,12 @@ internal fun DeleteMovementDialog(
     onConfirm: () -> Unit,
     onDismiss: () -> Unit,
 ) {
+    val title =
+        if (target is PendingMovementDelete.WorkoutItem) {
+            "Delete workout"
+        } else {
+            "Delete session"
+        }
     val label =
         when (target) {
             is PendingMovementDelete.Running ->
@@ -76,9 +97,11 @@ internal fun DeleteMovementDialog(
                 "\"${target.session.routineLabel}\" (${formatDisplayDate(target.session.date)})"
             is PendingMovementDelete.Mobility ->
                 "\"${target.session.activityType}\" (${formatDisplayDate(target.session.date)})"
+            is PendingMovementDelete.WorkoutItem ->
+                "\"${target.item.title}\" from ${target.item.section.title} queue"
         }
     ProcessConfirmDialog(
-        title = "Delete session",
+        title = title,
         message = "Remove $label?",
         onConfirm = onConfirm,
         onDismiss = onDismiss,
@@ -91,15 +114,23 @@ private fun WeeklyTargetDialog(
     editor: ActiveMovementEditor.WeeklyTargetEditor,
     onEvent: (MovementEvent) -> Unit,
 ) {
+    val isRunning = editor.section == MovementSection.RUNNING
+    val range =
+        if (isRunning) {
+            MovementPolicies.MIN_WEEKLY_RUN_TARGET..MovementPolicies.MAX_WEEKLY_RUN_TARGET
+        } else {
+            MovementQueuePolicies.MIN_OPTIONAL_WEEKLY_TARGET..MovementQueuePolicies.MAX_OPTIONAL_WEEKLY_TARGET
+        }
+    val unit = if (isRunning) "Runs" else "Sessions"
     ProcessFormDialog(
-        title = "Weekly Running Target",
+        title = "Weekly ${editor.section.title} Target",
         isSaving = editor.isSaving,
         errorMessage = editor.saveError,
         onDismiss = { onEvent(MovementEvent.CloseEditor) },
         onConfirm = { onEvent(MovementEvent.SaveWeeklyTarget) },
     ) {
         Text(
-            text = "Runs per Monday–Sunday week",
+            text = "$unit per Monday–Sunday week",
             style = MaterialTheme.typography.bodyMedium,
             color = MaterialTheme.colorScheme.onSurfaceVariant,
         )
@@ -107,14 +138,83 @@ private fun WeeklyTargetDialog(
             horizontalArrangement = Arrangement.spacedBy(ProcessSpacing.sm),
             verticalArrangement = Arrangement.spacedBy(ProcessSpacing.sm),
         ) {
-            (MovementPolicies.MIN_WEEKLY_RUN_TARGET..MovementPolicies.MAX_WEEKLY_RUN_TARGET).forEach { count ->
+            range.forEach { count ->
                 ProcessChip(
-                    label = count.toString(),
+                    label = if (count == 0) "Off (0)" else count.toString(),
                     selected = editor.target == count,
                     onClick = { onEvent(MovementEvent.UpdateWeeklyTarget(count)) },
                 )
             }
         }
+    }
+}
+
+@OptIn(ExperimentalLayoutApi::class)
+@Composable
+private fun WorkoutQueueEditorDialog(
+    editor: ActiveMovementEditor.WorkoutQueueEditor,
+    existingItem: com.np.process.domain.movement.MovementWorkoutItem?,
+    onEvent: (MovementEvent) -> Unit,
+) {
+    val focusManager = LocalFocusManager.current
+    val label =
+        if (editor.section == MovementSection.MOBILITY) {
+            "Activity type"
+        } else {
+            "Routine / focus"
+        }
+    ProcessFormDialog(
+        title =
+            if (editor.itemId == null) {
+                "Add ${editor.section.title} Workout"
+            } else {
+                "Edit ${editor.section.title} Workout"
+            },
+        isSaving = editor.isSaving,
+        errorMessage = editor.saveError,
+        onDismiss = { onEvent(MovementEvent.CloseEditor) },
+        onConfirm = { onEvent(MovementEvent.SaveWorkoutItem) },
+        onDelete =
+            existingItem?.let { item ->
+                {
+                    onEvent(MovementEvent.CloseEditor)
+                    onEvent(MovementEvent.RequestDeleteWorkoutItem(item))
+                }
+            },
+    ) {
+        if (editor.section == MovementSection.MOBILITY) {
+            FlowRow(
+                horizontalArrangement = Arrangement.spacedBy(ProcessSpacing.sm),
+                verticalArrangement = Arrangement.spacedBy(ProcessSpacing.sm),
+            ) {
+                MobilityPreset.entries.forEach { preset ->
+                    ProcessChip(
+                        label = preset.label,
+                        selected = editor.titleInput.equals(preset.label, ignoreCase = true),
+                        onClick = { onEvent(MovementEvent.UpdateWorkoutTitle(preset.label)) },
+                    )
+                }
+            }
+        }
+        OutlinedTextField(
+            value = editor.titleInput,
+            onValueChange = { onEvent(MovementEvent.UpdateWorkoutTitle(it)) },
+            label = { Text(label) },
+            isError = editor.titleError != null,
+            supportingText = editor.titleError?.let { msg -> { Text(msg) } },
+            singleLine = true,
+            keyboardOptions = KeyboardOptions(imeAction = ImeAction.Next),
+            keyboardActions = KeyboardActions(onNext = { focusManager.moveFocus(FocusDirection.Down) }),
+            modifier = Modifier.fillMaxWidth(),
+        )
+        OutlinedTextField(
+            value = editor.notesInput,
+            onValueChange = { onEvent(MovementEvent.UpdateWorkoutNotes(it)) },
+            label = { Text("Notes / focus (optional)") },
+            minLines = 2,
+            maxLines = 4,
+            modifier = Modifier.fillMaxWidth(),
+        )
     }
 }
 

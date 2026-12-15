@@ -28,6 +28,7 @@ object BackupPolicies {
         val trackersAndPlans =
             (if (payload.profileBaseline != null) 1 else 0) +
                 payload.personalPrinciples.size +
+                payload.movementWorkoutItems.size +
                 payload.hobbySections.size +
                 payload.hobbyLessons.size +
                 payload.tasks.size +

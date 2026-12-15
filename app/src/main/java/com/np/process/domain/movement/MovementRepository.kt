@@ -18,7 +18,41 @@ interface MovementRepository {
 
     fun retryLoad()
 
-    suspend fun setWeeklyRunTarget(target: Int): Result<Unit>
+    suspend fun setWeeklyTarget(
+        section: MovementSection,
+        target: Int,
+    ): Result<Unit>
+
+    suspend fun setNextOnDate(
+        section: MovementSection,
+        date: LocalDate?,
+    ): Result<Unit>
+
+    suspend fun upsertWorkoutItem(
+        id: WorkoutQueueItemId?,
+        section: MovementSection,
+        title: String,
+        notes: String?,
+    ): Result<Unit>
+
+    suspend fun deleteWorkoutItem(id: WorkoutQueueItemId): Result<Unit>
+
+    suspend fun moveWorkoutUp(
+        section: MovementSection,
+        id: WorkoutQueueItemId,
+    ): Result<Unit>
+
+    suspend fun moveWorkoutDown(
+        section: MovementSection,
+        id: WorkoutQueueItemId,
+    ): Result<Unit>
+
+    suspend fun completeAndAdvanceWorkout(
+        id: WorkoutQueueItemId,
+        today: LocalDate,
+    ): Result<Unit>
+
+    suspend fun reopenWorkoutItem(id: WorkoutQueueItemId): Result<Unit>
 
     suspend fun upsertRunningSession(
         id: RunningSessionId?,

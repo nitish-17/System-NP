@@ -30,10 +30,14 @@ import com.np.process.domain.mind.WritingPiece
 import com.np.process.domain.mind.WritingPieceId
 import com.np.process.domain.movement.DistanceKm
 import com.np.process.domain.movement.DurationMinutes
+import com.np.process.domain.movement.MovementSection
+import com.np.process.domain.movement.MovementWorkoutItem
 import com.np.process.domain.movement.RpeScore
 import com.np.process.domain.movement.RunningSession
 import com.np.process.domain.movement.RunningSessionId
+import com.np.process.domain.movement.WeeklyRhythmProgress
 import com.np.process.domain.movement.WeeklyZone2Progress
+import com.np.process.domain.movement.WorkoutQueueItemId
 import com.np.process.domain.navigation.ScreenRegistry
 import com.np.process.domain.people.CatchUpKind
 import com.np.process.domain.people.CatchUpLog
@@ -345,7 +349,7 @@ class DashboardPoliciesTest {
                 todayJournalCount = 1,
                 hasWeightSnapshot = true,
             )
-        assertTrue(beforeRunToday.any { it.id == "cue_movement_zone2" })
+        assertTrue(beforeRunToday.any { it.id == "cue_movement_today" })
 
         val afterRunToday =
             DashboardPolicies.buildUpNextCues(
@@ -357,7 +361,67 @@ class DashboardPoliciesTest {
                 todayJournalCount = 1,
                 hasWeightSnapshot = true,
             )
-        assertFalse(afterRunToday.any { it.id == "cue_movement_zone2" })
+        assertFalse(afterRunToday.any { it.id == "cue_movement_today" })
+    }
+
+    @Test
+    fun buildUpNextCues_movementRespectsNextOnDateAndConsolidatesSections() {
+        val monday = today
+        val sunday = today.plusDays(6)
+
+        // Running deferred until tomorrow -> omitted when Strength/Mobility target is 0
+        val deferredRunOnly =
+            DashboardPolicies.buildUpNextCues(
+                today = today,
+                weeklyZone2Progress = WeeklyZone2Progress(1, 3, monday, sunday, nextOnDate = today.plusDays(1)),
+                todayRunsCount = 0,
+                hasWeightSnapshot = true,
+                todayJournalCount = 1,
+            )
+        assertFalse(deferredRunOnly.any { it.id == "cue_movement_today" })
+
+        // Becomes active again on the exact Next-On Date (today == nextOnDate)
+        val resumedToday =
+            DashboardPolicies.buildUpNextCues(
+                today = today,
+                weeklyZone2Progress = WeeklyZone2Progress(1, 3, monday, sunday, nextOnDate = today),
+                todayRunsCount = 0,
+                hasWeightSnapshot = true,
+                todayJournalCount = 1,
+            )
+        val resumedCue = resumedToday.first { it.id == "cue_movement_today" }
+        assertEquals(ScreenRegistry.MOVEMENT_SECTION_RUNNING, resumedCue.targetSectionId)
+
+        // Multiple Movement sections (Running deferred, Strength + Mobility eligible with Strength queued workout)
+        val queuedStrength =
+            MovementWorkoutItem(
+                id = WorkoutQueueItemId(1),
+                section = MovementSection.STRENGTH,
+                title = "Upper Push",
+                notes = null,
+                isCompleted = false,
+                sortOrder = 0,
+                completedAtEpochMillis = null,
+                updatedAtEpochMillis = 10L,
+            )
+        val combined =
+            DashboardPolicies.buildUpNextCues(
+                today = today,
+                weeklyZone2Progress = WeeklyZone2Progress(1, 3, monday, sunday, nextOnDate = today.plusDays(2)),
+                weeklyStrengthProgress = WeeklyRhythmProgress(0, 2, monday, sunday),
+                weeklyMobilityProgress = WeeklyRhythmProgress(1, 3, monday, sunday),
+                pendingMovementWorkouts = listOf(queuedStrength),
+                hasWeightSnapshot = true,
+                todayJournalCount = 1,
+            )
+        val movementCues = combined.filter { it.targetScreenId == ScreenRegistry.MOVEMENT }
+        assertEquals(1, movementCues.size)
+        val cue = movementCues.single()
+        assertEquals("Movement", cue.title)
+        assertEquals(ScreenRegistry.MOVEMENT_SECTION_STRENGTH, cue.targetSectionId)
+        assertTrue(cue.subtitle.contains("Strength: Upper Push (0/2)"))
+        assertTrue(cue.subtitle.contains("Mobility (1/3)"))
+        assertFalse(cue.subtitle.contains("Running"))
     }
 
     @Test

@@ -71,6 +71,7 @@ object MovementPolicies {
         runs: List<RunningSession>,
         today: LocalDate,
         targetRunsPerWeek: Int,
+        nextOnDate: LocalDate? = null,
     ): WeeklyZone2Progress {
         val (weekStart, weekEnd) = weekBoundsMondayToSunday(today)
         val count = runs.count { !it.date.isBefore(weekStart) && !it.date.isAfter(weekEnd) }
@@ -79,6 +80,7 @@ object MovementPolicies {
             targetRunsPerWeek = clampWeeklyTarget(targetRunsPerWeek),
             weekStart = weekStart,
             weekEnd = weekEnd,
+            nextOnDate = MovementQueuePolicies.activeNextOnDate(nextOnDate, today),
         )
     }
 

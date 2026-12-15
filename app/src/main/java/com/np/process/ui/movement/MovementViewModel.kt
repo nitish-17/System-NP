@@ -9,11 +9,16 @@ import com.np.process.domain.movement.MobilitySession
 import com.np.process.domain.movement.MobilityValidationResult
 import com.np.process.domain.movement.MovementLoadState
 import com.np.process.domain.movement.MovementPolicies
+import com.np.process.domain.movement.MovementQueuePolicies
 import com.np.process.domain.movement.MovementRepository
+import com.np.process.domain.movement.MovementSection
+import com.np.process.domain.movement.MovementWorkoutItem
 import com.np.process.domain.movement.RunningSession
 import com.np.process.domain.movement.RunningValidationResult
 import com.np.process.domain.movement.StrengthSession
 import com.np.process.domain.movement.StrengthValidationResult
+import com.np.process.domain.movement.WorkoutQueueItemId
+import com.np.process.domain.movement.WorkoutQueueValidationResult
 import com.np.process.ui.common.formatCleanDecimal
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.SharingStarted
@@ -24,6 +29,8 @@ import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.launch
 
 private data class EphemeralMovementState(
+    val completedWorkoutsExpanded: Map<MovementSection, Boolean> = emptyMap(),
+    val nextOnDatePickerSection: MovementSection? = null,
     val activeEditor: ActiveMovementEditor? = null,
     val pendingDelete: PendingMovementDelete? = null,
     val inlineErrorMessage: String? = null,
@@ -56,11 +63,29 @@ class MovementViewModel(
                                 runs = summary.runningSessions,
                                 today = today,
                                 targetRunsPerWeek = summary.weeklyRunTarget,
+                                nextOnDate = summary.runningNextOnDate,
+                            ),
+                        strengthProgress =
+                            MovementQueuePolicies.computeWeeklyRhythmProgress(
+                                sessionDates = summary.strengthSessions.map { it.date },
+                                today = today,
+                                targetPerWeek = summary.weeklyStrengthTarget,
+                                nextOnDate = summary.strengthNextOnDate,
+                            ),
+                        mobilityProgress =
+                            MovementQueuePolicies.computeWeeklyRhythmProgress(
+                                sessionDates = summary.mobilitySessions.map { it.date },
+                                today = today,
+                                targetPerWeek = summary.weeklyMobilityTarget,
+                                nextOnDate = summary.mobilityNextOnDate,
                             ),
                         trendPoints = MovementPolicies.runningTrendPoints(summary.runningSessions),
                         runningSessions = summary.runningSessions,
                         strengthSessions = summary.strengthSessions,
                         mobilitySessions = summary.mobilitySessions,
+                        workoutQueueItems = summary.workoutQueueItems,
+                        completedWorkoutsExpanded = local.completedWorkoutsExpanded,
+                        nextOnDatePickerSection = local.nextOnDatePickerSection,
                         activeEditor = local.activeEditor,
                         pendingDelete = local.pendingDelete,
                         inlineErrorMessage = local.inlineErrorMessage,
@@ -81,7 +106,8 @@ class MovementViewModel(
             is MovementEvent.OpenRunningEditor -> openRunningEditor(event.session)
             is MovementEvent.OpenStrengthEditor -> openStrengthEditor(event.session)
             is MovementEvent.OpenMobilityEditor -> openMobilityEditor(event.session)
-            MovementEvent.OpenWeeklyTargetEditor -> openWeeklyTargetEditor()
+            is MovementEvent.OpenWeeklyTargetEditor -> openWeeklyTargetEditor(event.section)
+            is MovementEvent.OpenWorkoutEditor -> openWorkoutEditor(event.section, event.item)
             MovementEvent.CloseEditor -> ephemeralState.update { it.copy(activeEditor = null) }
             is MovementEvent.UpdateRunningDate ->
                 updateEditor<ActiveMovementEditor.RunningEditor> { it.copy(date = event.date, saveError = null) }
@@ -128,15 +154,72 @@ class MovementViewModel(
             MovementEvent.SaveMobility -> saveMobility()
             is MovementEvent.UpdateWeeklyTarget ->
                 updateEditor<ActiveMovementEditor.WeeklyTargetEditor> {
-                    it.copy(target = MovementPolicies.clampWeeklyTarget(event.target), saveError = null)
+                    val clamped =
+                        if (it.section == MovementSection.RUNNING) {
+                            MovementPolicies.clampWeeklyTarget(event.target)
+                        } else {
+                            MovementQueuePolicies.clampOptionalWeeklyTarget(event.target)
+                        }
+                    it.copy(target = clamped, saveError = null)
                 }
             MovementEvent.SaveWeeklyTarget -> saveWeeklyTarget()
+            is MovementEvent.SetNextOnTomorrow -> toggleNextOnTomorrow(event.section)
+            is MovementEvent.OpenNextOnDatePicker ->
+                ephemeralState.update { it.copy(nextOnDatePickerSection = event.section) }
+            is MovementEvent.SelectNextOnDate -> {
+                val today = timeProvider.currentDate()
+                val effective = event.date.takeIf { it.isAfter(today) }
+                ephemeralState.update { it.copy(nextOnDatePickerSection = null) }
+                launchInlineAction("Failed to update next-on date.") {
+                    movementRepository.setNextOnDate(event.section, effective)
+                }
+            }
+            MovementEvent.CloseNextOnDatePicker ->
+                ephemeralState.update { it.copy(nextOnDatePickerSection = null) }
+            is MovementEvent.ClearNextOnDate ->
+                launchInlineAction("Failed to clear next-on date.") {
+                    movementRepository.setNextOnDate(event.section, null)
+                }
+            is MovementEvent.UpdateWorkoutTitle ->
+                updateEditor<ActiveMovementEditor.WorkoutQueueEditor> {
+                    it.copy(titleInput = event.input, titleError = null, saveError = null)
+                }
+            is MovementEvent.UpdateWorkoutNotes ->
+                updateEditor<ActiveMovementEditor.WorkoutQueueEditor> {
+                    it.copy(notesInput = event.input, saveError = null)
+                }
+            MovementEvent.SaveWorkoutItem -> saveWorkoutItem()
+            is MovementEvent.MoveWorkoutUp ->
+                launchInlineAction("Failed to reorder workout queue.") {
+                    movementRepository.moveWorkoutUp(event.section, event.id)
+                }
+            is MovementEvent.MoveWorkoutDown ->
+                launchInlineAction("Failed to reorder workout queue.") {
+                    movementRepository.moveWorkoutDown(event.section, event.id)
+                }
+            is MovementEvent.CompleteAndAdvanceWorkout ->
+                launchInlineAction("Failed to complete workout.") {
+                    movementRepository.completeAndAdvanceWorkout(event.item.id, timeProvider.currentDate())
+                }
+            is MovementEvent.ReopenWorkoutItem ->
+                launchInlineAction("Failed to reopen workout.") {
+                    movementRepository.reopenWorkoutItem(event.id)
+                }
+            is MovementEvent.ToggleCompletedWorkouts ->
+                ephemeralState.update { state ->
+                    val current = state.completedWorkoutsExpanded[event.section] == true
+                    state.copy(
+                        completedWorkoutsExpanded = state.completedWorkoutsExpanded + (event.section to !current),
+                    )
+                }
             is MovementEvent.RequestDeleteRunning ->
                 ephemeralState.update { it.copy(pendingDelete = PendingMovementDelete.Running(event.session)) }
             is MovementEvent.RequestDeleteStrength ->
                 ephemeralState.update { it.copy(pendingDelete = PendingMovementDelete.Strength(event.session)) }
             is MovementEvent.RequestDeleteMobility ->
                 ephemeralState.update { it.copy(pendingDelete = PendingMovementDelete.Mobility(event.session)) }
+            is MovementEvent.RequestDeleteWorkoutItem ->
+                ephemeralState.update { it.copy(pendingDelete = PendingMovementDelete.WorkoutItem(event.item)) }
             MovementEvent.CancelDelete -> ephemeralState.update { it.copy(pendingDelete = null) }
             MovementEvent.ConfirmDelete -> confirmDelete()
         }
@@ -191,12 +274,65 @@ class MovementViewModel(
         }
     }
 
-    private fun openWeeklyTargetEditor() {
+    private fun openWeeklyTargetEditor(section: MovementSection) {
+        val content = uiState.value as? MovementUiState.Content
         val currentTarget =
-            (uiState.value as? MovementUiState.Content)?.weeklyProgress?.targetRunsPerWeek
-                ?: MovementPolicies.DEFAULT_WEEKLY_RUN_TARGET
+            when (section) {
+                MovementSection.RUNNING ->
+                    content?.weeklyProgress?.targetRunsPerWeek ?: MovementPolicies.DEFAULT_WEEKLY_RUN_TARGET
+                MovementSection.STRENGTH ->
+                    content?.strengthProgress?.targetPerWeek ?: MovementQueuePolicies.DEFAULT_OPTIONAL_WEEKLY_TARGET
+                MovementSection.MOBILITY ->
+                    content?.mobilityProgress?.targetPerWeek ?: MovementQueuePolicies.DEFAULT_OPTIONAL_WEEKLY_TARGET
+            }
         ephemeralState.update {
-            it.copy(activeEditor = ActiveMovementEditor.WeeklyTargetEditor(target = currentTarget))
+            it.copy(activeEditor = ActiveMovementEditor.WeeklyTargetEditor(section = section, target = currentTarget))
+        }
+    }
+
+    private fun openWorkoutEditor(
+        section: MovementSection,
+        item: MovementWorkoutItem?,
+    ) {
+        ephemeralState.update {
+            it.copy(
+                activeEditor =
+                    ActiveMovementEditor.WorkoutQueueEditor(
+                        itemId = item?.id,
+                        section = section,
+                        isCompleted = item?.isCompleted == true,
+                        titleInput = item?.title.orEmpty(),
+                        notesInput = item?.notes.orEmpty(),
+                    ),
+            )
+        }
+    }
+
+    private fun toggleNextOnTomorrow(section: MovementSection) {
+        val today = timeProvider.currentDate()
+        val tomorrow = today.plusDays(1)
+        val content = uiState.value as? MovementUiState.Content
+        val currentNextOn =
+            when (section) {
+                MovementSection.RUNNING -> content?.weeklyProgress?.nextOnDate
+                MovementSection.STRENGTH -> content?.strengthProgress?.nextOnDate
+                MovementSection.MOBILITY -> content?.mobilityProgress?.nextOnDate
+            }
+        val nextValue = if (currentNextOn == tomorrow) null else tomorrow
+        launchInlineAction("Failed to update next-on date.") {
+            movementRepository.setNextOnDate(section, nextValue)
+        }
+    }
+
+    private fun launchInlineAction(
+        failureMessage: String,
+        action: suspend () -> Result<Unit>,
+    ) {
+        ephemeralState.update { it.copy(inlineErrorMessage = null) }
+        viewModelScope.launch {
+            action().onFailure {
+                ephemeralState.update { it.copy(inlineErrorMessage = failureMessage) }
+            }
         }
     }
 
@@ -336,13 +472,47 @@ class MovementViewModel(
         val editor = ephemeralState.value.activeEditor as? ActiveMovementEditor.WeeklyTargetEditor ?: return
         launchSave(
             start = { it.copy(activeEditor = editor.copy(isSaving = true, saveError = null)) },
-            action = { movementRepository.setWeeklyRunTarget(editor.target) },
+            action = { movementRepository.setWeeklyTarget(editor.section, editor.target) },
             onFailure = {
                 updateEditor<ActiveMovementEditor.WeeklyTargetEditor> {
                     it.copy(isSaving = false, saveError = "Failed to save weekly target. Try again.")
                 }
             },
         )
+    }
+
+    private fun saveWorkoutItem() {
+        val editor = ephemeralState.value.activeEditor as? ActiveMovementEditor.WorkoutQueueEditor ?: return
+        when (
+            val result =
+                MovementQueuePolicies.validateWorkoutInput(
+                    titleInput = editor.titleInput,
+                    notesInput = editor.notesInput,
+                    section = editor.section,
+                )
+        ) {
+            is WorkoutQueueValidationResult.Invalid -> {
+                updateEditor<ActiveMovementEditor.WorkoutQueueEditor> { it.copy(titleError = result.titleError) }
+            }
+            is WorkoutQueueValidationResult.Valid -> {
+                launchSave(
+                    start = { it.copy(activeEditor = editor.copy(isSaving = true, saveError = null)) },
+                    action = {
+                        movementRepository.upsertWorkoutItem(
+                            id = editor.itemId,
+                            section = editor.section,
+                            title = result.title,
+                            notes = result.notes,
+                        )
+                    },
+                    onFailure = {
+                        updateEditor<ActiveMovementEditor.WorkoutQueueEditor> {
+                            it.copy(isSaving = false, saveError = "Failed to save workout. Try again.")
+                        }
+                    },
+                )
+            }
+        }
     }
 
     private fun launchSave(
@@ -367,6 +537,7 @@ class MovementViewModel(
                     is PendingMovementDelete.Running -> movementRepository.deleteRunningSession(target.session.id)
                     is PendingMovementDelete.Strength -> movementRepository.deleteStrengthSession(target.session.id)
                     is PendingMovementDelete.Mobility -> movementRepository.deleteMobilitySession(target.session.id)
+                    is PendingMovementDelete.WorkoutItem -> movementRepository.deleteWorkoutItem(target.item.id)
                 }
             result.onFailure {
                 ephemeralState.update {

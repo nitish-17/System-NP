@@ -24,6 +24,7 @@ import com.np.process.data.mind.JournalEntryEntity
 import com.np.process.data.mind.PersonalPrincipleEntity
 import com.np.process.data.mind.WritingPieceEntity
 import com.np.process.data.movement.MobilitySessionEntity
+import com.np.process.data.movement.MovementWorkoutItemEntity
 import com.np.process.data.movement.RunningSessionEntity
 import com.np.process.data.movement.StrengthSessionEntity
 import com.np.process.data.people.CatchUpLogEntity
@@ -61,6 +62,9 @@ interface BackupDao {
 
     @Query("SELECT * FROM mobility_sessions")
     suspend fun getAllMobilitySessions(): List<MobilitySessionEntity>
+
+    @Query("SELECT * FROM movement_workout_queue")
+    suspend fun getAllMovementWorkoutItems(): List<MovementWorkoutItemEntity>
 
     @Query("SELECT * FROM journal_entries")
     suspend fun getAllJournalEntries(): List<JournalEntryEntity>
@@ -154,6 +158,9 @@ interface BackupDao {
 
     @Insert(onConflict = OnConflictStrategy.REPLACE)
     suspend fun insertMobilitySessions(items: List<MobilitySessionEntity>)
+
+    @Insert(onConflict = OnConflictStrategy.REPLACE)
+    suspend fun insertMovementWorkoutItems(items: List<MovementWorkoutItemEntity>)
 
     @Insert(onConflict = OnConflictStrategy.REPLACE)
     suspend fun insertJournalEntries(items: List<JournalEntryEntity>)
@@ -263,6 +270,9 @@ interface BackupDao {
 
     @Query("DELETE FROM mobility_sessions")
     suspend fun deleteMobilitySessions()
+
+    @Query("DELETE FROM movement_workout_queue")
+    suspend fun deleteMovementWorkoutItems()
 
     @Query("DELETE FROM journal_entries")
     suspend fun deleteJournalEntries()

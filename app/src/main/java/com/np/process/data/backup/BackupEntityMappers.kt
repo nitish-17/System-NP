@@ -20,6 +20,7 @@ import com.np.process.data.mind.JournalEntryEntity
 import com.np.process.data.mind.PersonalPrincipleEntity
 import com.np.process.data.mind.WritingPieceEntity
 import com.np.process.data.movement.MobilitySessionEntity
+import com.np.process.data.movement.MovementWorkoutItemEntity
 import com.np.process.data.movement.RunningSessionEntity
 import com.np.process.data.movement.StrengthSessionEntity
 import com.np.process.data.people.CatchUpLogEntity
@@ -38,6 +39,7 @@ import com.np.process.domain.backup.BackupEyesightSnapshot
 import com.np.process.domain.backup.BackupFinancialAccount
 import com.np.process.domain.backup.BackupHobbyLesson
 import com.np.process.domain.backup.BackupHobbyPractice
+import com.np.process.domain.backup.BackupMovementWorkoutItem
 import com.np.process.domain.backup.BackupHobbySection
 import com.np.process.domain.backup.BackupItemStep
 import com.np.process.domain.backup.BackupJournalEntry
@@ -111,6 +113,30 @@ internal fun MobilitySessionEntity.toBackup() =
 
 internal fun BackupMobilitySession.toEntity() =
     MobilitySessionEntity(id, dateEpochDay, activityType, durationMinutes, notes, updatedAtEpochMillis)
+
+internal fun MovementWorkoutItemEntity.toBackup() =
+    BackupMovementWorkoutItem(
+        id = id,
+        sectionName = sectionName,
+        title = title,
+        notes = notes,
+        isCompleted = isCompleted,
+        sortOrder = sortOrder,
+        completedAtEpochMillis = completedAtEpochMillis,
+        updatedAtEpochMillis = updatedAtEpochMillis,
+    )
+
+internal fun BackupMovementWorkoutItem.toEntity() =
+    MovementWorkoutItemEntity(
+        id = id,
+        sectionName = sectionName,
+        title = title,
+        notes = notes,
+        isCompleted = isCompleted,
+        sortOrder = sortOrder,
+        completedAtEpochMillis = completedAtEpochMillis,
+        updatedAtEpochMillis = updatedAtEpochMillis,
+    )
 
 internal fun JournalEntryEntity.toBackup() = BackupJournalEntry(id, dateEpochDay, reflectionText, updatedAtEpochMillis)
 

@@ -17,6 +17,7 @@ data class AppBackupPayload(
     val runningSessions: List<BackupRunningSession> = emptyList(),
     val strengthSessions: List<BackupStrengthSession> = emptyList(),
     val mobilitySessions: List<BackupMobilitySession> = emptyList(),
+    val movementWorkoutItems: List<BackupMovementWorkoutItem> = emptyList(),
     val journalEntries: List<BackupJournalEntry> = emptyList(),
     val personalPrinciples: List<BackupPersonalPrinciple> = emptyList(),
     val writingPieces: List<BackupWritingPiece> = emptyList(),
@@ -54,6 +55,11 @@ data class BackupPreferences(
     val dashboardPromoted: Boolean? = null,
     val scratchpadPromoted: Boolean? = null,
     val weeklyRunTarget: Int? = null,
+    val weeklyStrengthTarget: Int? = null,
+    val weeklyMobilityTarget: Int? = null,
+    val runningNextOnEpochDay: Long? = null,
+    val strengthNextOnEpochDay: Long? = null,
+    val mobilityNextOnEpochDay: Long? = null,
     val hobbiesSeeded: Boolean? = null,
     val musicScheduleDays: String? = null,
     val artScheduleDays: String? = null,
@@ -132,6 +138,18 @@ data class BackupMobilitySession(
     val activityType: String,
     val durationMinutes: Int? = null,
     val notes: String? = null,
+    val updatedAtEpochMillis: Long,
+)
+
+@Serializable
+data class BackupMovementWorkoutItem(
+    val id: Long,
+    val sectionName: String,
+    val title: String,
+    val notes: String? = null,
+    val isCompleted: Boolean = false,
+    val sortOrder: Int = 0,
+    val completedAtEpochMillis: Long? = null,
     val updatedAtEpochMillis: Long,
 )
 

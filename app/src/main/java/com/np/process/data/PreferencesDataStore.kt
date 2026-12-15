@@ -6,6 +6,7 @@ import androidx.datastore.preferences.core.Preferences
 import androidx.datastore.preferences.core.booleanPreferencesKey
 import androidx.datastore.preferences.core.doublePreferencesKey
 import androidx.datastore.preferences.core.intPreferencesKey
+import androidx.datastore.preferences.core.longPreferencesKey
 import androidx.datastore.preferences.core.stringPreferencesKey
 import androidx.datastore.preferences.preferencesDataStore
 
@@ -21,6 +22,11 @@ internal object ProcessPreferenceKeys {
     val DASHBOARD_PROMOTED = booleanPreferencesKey("dashboard_screen_one_promoted")
     val SCRATCHPAD_PROMOTED = booleanPreferencesKey("scratchpad_bottom_bar_promoted")
     val MOVEMENT_WEEKLY_RUN_TARGET = intPreferencesKey("movement_weekly_run_target")
+    val MOVEMENT_WEEKLY_STRENGTH_TARGET = intPreferencesKey("movement_weekly_strength_target")
+    val MOVEMENT_WEEKLY_MOBILITY_TARGET = intPreferencesKey("movement_weekly_mobility_target")
+    val MOVEMENT_RUNNING_NEXT_ON_EPOCH_DAY = longPreferencesKey("movement_running_next_on_epoch_day")
+    val MOVEMENT_STRENGTH_NEXT_ON_EPOCH_DAY = longPreferencesKey("movement_strength_next_on_epoch_day")
+    val MOVEMENT_MOBILITY_NEXT_ON_EPOCH_DAY = longPreferencesKey("movement_mobility_next_on_epoch_day")
     val HOBBIES_SEEDED = booleanPreferencesKey("hobbies_seeded")
     val HOBBY_MUSIC_DAYS = stringPreferencesKey("hobby_schedule_music")
     val HOBBY_ART_DAYS = stringPreferencesKey("hobby_schedule_art")

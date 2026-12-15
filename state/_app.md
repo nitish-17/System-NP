@@ -11,7 +11,7 @@ System - NP is a local-first Android application designed to evolve organically 
 - [Settings](settings.md) — App-wide preferences (**Theme Mode**), full-app **JSON Backup** (**Save**, **Share**, **Import**), and **Reset All Data**.
 - [Me](me.md) — Shared personal anchor screen for **Profile Baseline**, **Weight Snapshots**, and **Eyesight Snapshots**.
 - [Food](food.md) — Daily meal log across **Meal Slots**, read-only latest **Weight Snapshot** context from **Me**, and plain-text **AI Report Export**.
-- [Movement](movement.md) — Multi-section **Screen** (**Running**, **Strength**, **Mobility**) with **Weekly Zone-2 Rhythm**, distance/RPE trend graph, and workout/recovery logs.
+- [Movement](movement.md) — Multi-section **Screen** (**Running**, **Strength**, **Mobility**) with **Weekly Zone-2 Rhythm** and **Weekly Workout Rhythm** targets, optional **Next-On Date** cue deferral, **Workout Queues** for **Strength** and **Mobility**, distance/RPE trend graph, and workout/recovery logs.
 - [Dashboard](dashboard.md) — Default **Screen 1** showing overall **Level** / **XP**, **What I Did Today**, **Up Next Today**, **Activity History**, and immediate XP reward feedback.
 - [Responsibilities](responsibilities.md) — Multi-section **Screen** (**Today**, **Routines**, **Backlog**) managing one-off **Tasks** and recurring **Routines** with **Time Block** and **Energy Level** context.
 - [Mind & Journal](mind-journal.md) — Multi-section **Screen** (**Journal**, **Principles**, **Writing**) with built-in **Philosophy Presets**, editable **Personal Principles**, and **AI Reflection Export**.
@@ -43,6 +43,9 @@ System - NP is a local-first Android application designed to evolve organically 
 - **AI Report Export:** A generated plain-text summary of **Meal Entries** across a selected date window paired with shared **Me** context for one-tap copy or share.
 - **Movement Session:** A dated activity record logged under one of **Movement**'s three **Sections** (**Running**, **Strength**, or **Mobility**).
 - **Weekly Zone-2 Rhythm:** Weekly running consistency progress comparing logged runs in the current Monday–Sunday week against a configurable weekly target (default `3`).
+- **Weekly Workout Rhythm:** Weekly session consistency progress across **Movement** (**Weekly Zone-2 Rhythm** for **Running**, plus configurable Monday–Sunday targets for **Strength** and **Mobility**), each supporting an optional **Next-On Date** to hide its **Dashboard** cue temporarily.
+- **Next-On Date:** An optional calendar date set on a **Movement** weekly rhythm card (`Tomorrow` quick pill or picked date); while Today is before that date, the section is suppressed from **Dashboard · Up Next Today** while keeping logging completely unaffected.
+- **Workout Queue:** An ordered list of manually added upcoming workouts (`Title` and optional `Notes`) in **Movement** (**Strength** and **Mobility**) where completing the current workout advances the queue and logs a **Movement Session** for Today.
 - **RPE:** Rate of Perceived Exertion recorded as an integer from `1` to `10`.
 - **Level:** The user's overall progression rank starting at Level `1` (`0–999 XP`) and advancing indefinitely by `1` every `1000 XP`.
 - **Life Bar:** Conditional **Dashboard** progress card shown above **Level** / **XP** when both Date of Birth and Life Expectancy are set in **Me**, displaying `TIME LEFT: - <weeks> weeks` alongside elapsed vs. total weeks.

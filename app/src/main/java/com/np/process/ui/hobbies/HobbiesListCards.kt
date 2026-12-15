@@ -21,6 +21,7 @@ import com.np.process.ui.common.ProcessEmptyState
 import com.np.process.ui.common.ProcessGroupedCard
 import com.np.process.ui.common.ProcessInsetDivider
 import com.np.process.ui.common.ProcessListRow
+import com.np.process.ui.common.ProcessMoveArrowButton
 import com.np.process.ui.common.ProcessSectionHeader
 import com.np.process.ui.common.formatDurationMinutes
 import com.np.process.ui.common.formatRelativeDateLabel
@@ -131,14 +132,14 @@ private fun PendingLessonRow(
                 horizontalArrangement = Arrangement.spacedBy(2.dp),
             ) {
                 if (canMoveUp) {
-                    MoveArrowIconButton(
+                    ProcessMoveArrowButton(
                         isUp = true,
                         contentDescription = "Move ${lesson.title} up",
                         onClick = onMoveUp,
                     )
                 }
                 if (canMoveDown) {
-                    MoveArrowIconButton(
+                    ProcessMoveArrowButton(
                         isUp = false,
                         contentDescription = "Move ${lesson.title} down",
                         onClick = onMoveDown,

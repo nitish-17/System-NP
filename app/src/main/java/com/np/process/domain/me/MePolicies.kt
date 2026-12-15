@@ -87,6 +87,7 @@ object MePolicies {
             elapsedWeeks = elapsedWeeks,
             remainingWeeks = remainingWeeks,
             lifeExpectancyYears = years,
+            activeDaysInWeek = today.dayOfWeek.value.coerceIn(1, LifeProgress.DAYS_PER_WEEK),
         )
     }
 

@@ -26,8 +26,12 @@ import com.np.process.domain.me.WeightSnapshot
 import com.np.process.domain.mind.JournalEntry
 import com.np.process.domain.mind.WritingPiece
 import com.np.process.domain.movement.MobilitySession
+import com.np.process.domain.movement.MovementQueuePolicies
+import com.np.process.domain.movement.MovementSection
+import com.np.process.domain.movement.MovementWorkoutItem
 import com.np.process.domain.movement.RunningSession
 import com.np.process.domain.movement.StrengthSession
+import com.np.process.domain.movement.WeeklyRhythmProgress
 import com.np.process.domain.movement.WeeklyZone2Progress
 import com.np.process.domain.navigation.ScreenRegistry
 import com.np.process.domain.people.CatchUpLog
@@ -348,6 +352,134 @@ object DashboardPolicies {
         )
     }
 
+    private fun buildMovementCue(
+        today: LocalDate,
+        weeklyZone2Progress: WeeklyZone2Progress,
+        weeklyStrengthProgress: WeeklyRhythmProgress?,
+        weeklyMobilityProgress: WeeklyRhythmProgress?,
+        todayRunsCount: Int,
+        todayStrengthCount: Int,
+        todayMobilityCount: Int,
+        pendingMovementWorkouts: List<MovementWorkoutItem>,
+    ): DashboardCue? {
+        data class EligibleMovement(
+            val section: MovementSection,
+            val completed: Int,
+            val target: Int,
+            val unitSingular: String,
+            val unitPlural: String,
+        )
+
+        fun isEligible(
+            completed: Int,
+            target: Int,
+            todayCount: Int,
+            nextOnDate: LocalDate?,
+        ): Boolean =
+            target > 0 &&
+                completed < target &&
+                todayCount == 0 &&
+                !MovementQueuePolicies.isDeferredByNextOnDate(nextOnDate, today)
+
+        val eligible =
+            buildList {
+                if (isEligible(
+                        completed = weeklyZone2Progress.runsThisWeek,
+                        target = weeklyZone2Progress.targetRunsPerWeek,
+                        todayCount = todayRunsCount,
+                        nextOnDate = weeklyZone2Progress.nextOnDate,
+                    )
+                ) {
+                    add(
+                        EligibleMovement(
+                            section = MovementSection.RUNNING,
+                            completed = weeklyZone2Progress.runsThisWeek,
+                            target = weeklyZone2Progress.targetRunsPerWeek,
+                            unitSingular = "run",
+                            unitPlural = "runs",
+                        ),
+                    )
+                }
+                if (weeklyStrengthProgress != null &&
+                    isEligible(
+                        completed = weeklyStrengthProgress.completedThisWeek,
+                        target = weeklyStrengthProgress.targetPerWeek,
+                        todayCount = todayStrengthCount,
+                        nextOnDate = weeklyStrengthProgress.nextOnDate,
+                    )
+                ) {
+                    add(
+                        EligibleMovement(
+                            section = MovementSection.STRENGTH,
+                            completed = weeklyStrengthProgress.completedThisWeek,
+                            target = weeklyStrengthProgress.targetPerWeek,
+                            unitSingular = "session",
+                            unitPlural = "sessions",
+                        ),
+                    )
+                }
+                if (weeklyMobilityProgress != null &&
+                    isEligible(
+                        completed = weeklyMobilityProgress.completedThisWeek,
+                        target = weeklyMobilityProgress.targetPerWeek,
+                        todayCount = todayMobilityCount,
+                        nextOnDate = weeklyMobilityProgress.nextOnDate,
+                    )
+                ) {
+                    add(
+                        EligibleMovement(
+                            section = MovementSection.MOBILITY,
+                            completed = weeklyMobilityProgress.completedThisWeek,
+                            target = weeklyMobilityProgress.targetPerWeek,
+                            unitSingular = "session",
+                            unitPlural = "sessions",
+                        ),
+                    )
+                }
+            }
+        if (eligible.isEmpty()) return null
+
+        val subtitle =
+            if (eligible.size == 1) {
+                val single = eligible.first()
+                val nextWorkout =
+                    if (single.section != MovementSection.RUNNING) {
+                        MovementQueuePolicies.currentWorkoutFor(pendingMovementWorkouts, single.section)
+                    } else {
+                        null
+                    }
+                if (nextWorkout != null) {
+                    "${single.section.title} · Next: ${nextWorkout.title} (${single.completed}/${single.target} this week)"
+                } else {
+                    val remaining = (single.target - single.completed).coerceAtLeast(0)
+                    val noun = if (remaining == 1) single.unitSingular else single.unitPlural
+                    "${single.section.title} · $remaining $noun remaining (${single.completed}/${single.target} this week)"
+                }
+            } else {
+                eligible.joinToString(" · ") { item ->
+                    val nextWorkout =
+                        if (item.section != MovementSection.RUNNING) {
+                            MovementQueuePolicies.currentWorkoutFor(pendingMovementWorkouts, item.section)
+                        } else {
+                            null
+                        }
+                    if (nextWorkout != null) {
+                        "${item.section.title}: ${nextWorkout.title} (${item.completed}/${item.target})"
+                    } else {
+                        "${item.section.title} (${item.completed}/${item.target})"
+                    }
+                }
+            }
+
+        return DashboardCue(
+            id = "cue_movement_today",
+            title = "Movement",
+            subtitle = subtitle,
+            targetScreenId = ScreenRegistry.MOVEMENT,
+            targetSectionId = eligible.first().section.sectionId,
+        )
+    }
+
     fun activeFoodSlotFor(time: LocalTime): MealSlot =
         when {
             time.isBefore(LocalTime.of(11, 0)) -> MealSlot.BREAKFAST
@@ -360,7 +492,12 @@ object DashboardPolicies {
         today: LocalDate = LocalDate.MIN,
         nowTime: LocalTime = LocalTime.of(9, 0),
         weeklyZone2Progress: WeeklyZone2Progress,
+        weeklyStrengthProgress: WeeklyRhythmProgress? = null,
+        weeklyMobilityProgress: WeeklyRhythmProgress? = null,
         todayRunsCount: Int = 0,
+        todayStrengthCount: Int = 0,
+        todayMobilityCount: Int = 0,
+        pendingMovementWorkouts: List<MovementWorkoutItem> = emptyList(),
         todayMeals: List<MealEntry> = emptyList(),
         todayJournalCount: Int = 0,
         hasWeightSnapshot: Boolean,
@@ -373,20 +510,16 @@ object DashboardPolicies {
         peopleCueRecommendation: PeopleCueRecommendation? = null,
     ): List<DashboardCue> =
         buildList {
-            val remainingRuns =
-                (weeklyZone2Progress.targetRunsPerWeek - weeklyZone2Progress.runsThisWeek).coerceAtLeast(0)
-            if (remainingRuns > 0 && todayRunsCount == 0) {
-                val noun = if (remainingRuns == 1) "run" else "runs"
-                add(
-                    DashboardCue(
-                        id = "cue_movement_zone2",
-                        title = "Weekly Zone-2 Rhythm",
-                        subtitle = "$remainingRuns $noun remaining (${weeklyZone2Progress.runsThisWeek}/${weeklyZone2Progress.targetRunsPerWeek} this week)",
-                        targetScreenId = ScreenRegistry.MOVEMENT,
-                        targetSectionId = ScreenRegistry.MOVEMENT_SECTION_RUNNING,
-                    ),
-                )
-            }
+            buildMovementCue(
+                today = today,
+                weeklyZone2Progress = weeklyZone2Progress,
+                weeklyStrengthProgress = weeklyStrengthProgress,
+                weeklyMobilityProgress = weeklyMobilityProgress,
+                todayRunsCount = todayRunsCount,
+                todayStrengthCount = todayStrengthCount,
+                todayMobilityCount = todayMobilityCount,
+                pendingMovementWorkouts = pendingMovementWorkouts,
+            )?.let(::add)
             if (remainingResponsibilitiesCount > 0) {
                 val noun = if (remainingResponsibilitiesCount == 1) "item" else "items"
                 add(

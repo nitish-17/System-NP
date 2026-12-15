@@ -109,6 +109,7 @@ class AppContainer(context: Context) {
 
     val movementRepository: MovementRepository by lazy {
         RoomMovementRepository(
+            database = database,
             dao = database.movementDao(),
             dataStore = preferencesDataStore,
             xpRepository = roomXpRepository,

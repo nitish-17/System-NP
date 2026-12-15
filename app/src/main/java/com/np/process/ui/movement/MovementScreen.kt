@@ -8,6 +8,7 @@ import androidx.compose.runtime.Composable
 import androidx.compose.ui.Modifier
 import com.np.process.domain.movement.MovementSection
 import com.np.process.domain.navigation.SectionId
+import com.np.process.ui.common.ProcessDatePickerDialog
 import com.np.process.ui.common.ProcessErrorState
 import com.np.process.ui.common.ProcessInlineErrorBanner
 import com.np.process.ui.common.ProcessLoadingState
@@ -60,9 +61,23 @@ fun MovementScreen(
 
                 when (activeSection) {
                     MovementSection.RUNNING -> runningSectionItems(uiState, onEvent)
-                    MovementSection.STRENGTH -> strengthSectionItems(uiState.strengthSessions, onEvent)
-                    MovementSection.MOBILITY -> mobilitySectionItems(uiState.mobilitySessions, onEvent)
+                    MovementSection.STRENGTH -> strengthSectionItems(uiState, onEvent)
+                    MovementSection.MOBILITY -> mobilitySectionItems(uiState, onEvent)
                 }
+            }
+
+            uiState.nextOnDatePickerSection?.let { section ->
+                val currentNextOn =
+                    when (section) {
+                        MovementSection.RUNNING -> uiState.weeklyProgress.nextOnDate
+                        MovementSection.STRENGTH -> uiState.strengthProgress.nextOnDate
+                        MovementSection.MOBILITY -> uiState.mobilityProgress.nextOnDate
+                    }
+                ProcessDatePickerDialog(
+                    initialDate = currentNextOn ?: uiState.today.plusDays(1),
+                    onSelectDate = { picked -> onEvent(MovementEvent.SelectNextOnDate(section, picked)) },
+                    onDismiss = { onEvent(MovementEvent.CloseNextOnDatePicker) },
+                )
             }
 
             uiState.activeEditor?.let { editor ->

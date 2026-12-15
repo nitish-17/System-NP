@@ -68,9 +68,48 @@ interface MovementDao {
     )
     fun observeHasMovementBefore(beforeEpochDay: Long): Flow<Boolean>
 
+    @Query("SELECT COUNT(*) FROM strength_sessions WHERE dateEpochDay BETWEEN :startEpochDay AND :endEpochDay")
+    fun observeStrengthCountInRange(
+        startEpochDay: Long,
+        endEpochDay: Long,
+    ): Flow<Int>
+
+    @Query("SELECT COUNT(*) FROM mobility_sessions WHERE dateEpochDay BETWEEN :startEpochDay AND :endEpochDay")
+    fun observeMobilityCountInRange(
+        startEpochDay: Long,
+        endEpochDay: Long,
+    ): Flow<Int>
+
     @Upsert
     suspend fun upsertMobilitySession(entity: MobilitySessionEntity)
 
     @Query("DELETE FROM mobility_sessions WHERE id = :id")
     suspend fun deleteMobilitySessionById(id: Long): Int
+
+    @Query("SELECT * FROM movement_workout_queue ORDER BY sortOrder ASC, id ASC")
+    fun observeWorkoutQueueItems(): Flow<List<MovementWorkoutItemEntity>>
+
+    @Query("SELECT * FROM movement_workout_queue WHERE isCompleted = 0 ORDER BY sortOrder ASC, id ASC")
+    fun observePendingWorkoutQueueItems(): Flow<List<MovementWorkoutItemEntity>>
+
+    @Query("SELECT * FROM movement_workout_queue WHERE id = :id LIMIT 1")
+    suspend fun getWorkoutItemById(id: Long): MovementWorkoutItemEntity?
+
+    @Query(
+        "SELECT * FROM movement_workout_queue " +
+            "WHERE sectionName = :sectionName AND isCompleted = 0 ORDER BY sortOrder ASC, id ASC",
+    )
+    suspend fun getPendingWorkoutItemsOnce(sectionName: String): List<MovementWorkoutItemEntity>
+
+    @Query("SELECT MAX(sortOrder) FROM movement_workout_queue WHERE sectionName = :sectionName AND isCompleted = 0")
+    suspend fun getMaxPendingWorkoutSortOrder(sectionName: String): Int?
+
+    @Upsert
+    suspend fun upsertWorkoutItem(entity: MovementWorkoutItemEntity)
+
+    @Upsert
+    suspend fun upsertWorkoutItems(entities: List<MovementWorkoutItemEntity>)
+
+    @Query("DELETE FROM movement_workout_queue WHERE id = :id")
+    suspend fun deleteWorkoutItemById(id: Long): Int
 }
