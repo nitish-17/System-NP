@@ -1,7 +1,9 @@
 package com.np.process.domain.responsibilities
 
 import java.time.DayOfWeek
+import java.time.Instant
 import java.time.LocalDate
+import java.time.ZoneId
 import java.time.temporal.ChronoUnit
 
 sealed interface TaskValidationResult {
@@ -16,6 +18,20 @@ sealed interface TaskValidationResult {
 
     data class Invalid(val titleError: String) : TaskValidationResult
 }
+
+enum class TaskPromotionDestination {
+    ACTIVE_TASK,
+    COMPLETED_TASK,
+}
+
+data class TaskPromotionPrefill(
+    val title: String,
+    val notes: String,
+    val dueDate: LocalDate?,
+    val completionDate: LocalDate?,
+    val sourceCreationDate: LocalDate?,
+    val sourceCreationMillis: Long?,
+)
 
 sealed interface RoutineValidationResult {
     data class Valid(
@@ -55,6 +71,86 @@ object ResponsibilitiesPolicies {
             energyLevel = energyLevel,
             notes = notesInput.trim().takeIf { it.isNotEmpty() },
         )
+    }
+
+    // State: state/scratchpad.md#3-capabilities
+    fun splitTextForTaskPromotion(rawText: String): Pair<String, String> {
+        val lines =
+            rawText
+                .lines()
+                .dropWhile { it.isBlank() }
+                .dropLastWhile { it.isBlank() }
+        if (lines.isEmpty()) return "" to ""
+        val title = lines.first().trim()
+        val notes = lines.drop(1).joinToString("\n").trim()
+        return title to notes
+    }
+
+    fun prefillTaskFromScratchpad(
+        text: String,
+        createdAtEpochMillis: Long,
+        zoneId: ZoneId,
+        today: LocalDate,
+        destination: TaskPromotionDestination,
+    ): TaskPromotionPrefill {
+        val (title, notes) = splitTextForTaskPromotion(text)
+        val entryDate = Instant.ofEpochMilli(createdAtEpochMillis).atZone(zoneId).toLocalDate()
+        return when (destination) {
+            TaskPromotionDestination.ACTIVE_TASK ->
+                TaskPromotionPrefill(
+                    title = title,
+                    notes = notes,
+                    dueDate = today,
+                    completionDate = null,
+                    sourceCreationDate = entryDate,
+                    sourceCreationMillis = createdAtEpochMillis,
+                )
+            TaskPromotionDestination.COMPLETED_TASK ->
+                TaskPromotionPrefill(
+                    title = title,
+                    notes = notes,
+                    dueDate = entryDate,
+                    completionDate = entryDate,
+                    sourceCreationDate = entryDate,
+                    sourceCreationMillis = createdAtEpochMillis,
+                )
+        }
+    }
+
+    // State: state/steps.md#3-capabilities
+    fun prefillTaskFromStep(
+        stepText: String,
+        parentTitle: String,
+        today: LocalDate,
+        destination: TaskPromotionDestination,
+    ): TaskPromotionPrefill {
+        val (firstLine, extraLines) = splitTextForTaskPromotion(stepText)
+        val trimmedParent = parentTitle.trim()
+        val notes =
+            listOfNotNull(
+                trimmedParent.takeIf { it.isNotEmpty() }?.let { "From: $it" },
+                extraLines.takeIf { it.isNotEmpty() },
+            ).joinToString("\n\n")
+        return when (destination) {
+            TaskPromotionDestination.ACTIVE_TASK ->
+                TaskPromotionPrefill(
+                    title = firstLine,
+                    notes = notes,
+                    dueDate = today,
+                    completionDate = null,
+                    sourceCreationDate = null,
+                    sourceCreationMillis = null,
+                )
+            TaskPromotionDestination.COMPLETED_TASK ->
+                TaskPromotionPrefill(
+                    title = firstLine,
+                    notes = notes,
+                    dueDate = today,
+                    completionDate = today,
+                    sourceCreationDate = null,
+                    sourceCreationMillis = null,
+                )
+        }
     }
 
     fun validateRoutineInput(

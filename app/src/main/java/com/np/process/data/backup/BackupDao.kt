@@ -16,6 +16,7 @@ import com.np.process.data.growth.VentureEntity
 import com.np.process.data.growth.VentureUpdateEntity
 import com.np.process.data.hobbies.HobbyLessonEntity
 import com.np.process.data.hobbies.HobbyPracticeEntity
+import com.np.process.data.hobbies.HobbySectionEntity
 import com.np.process.data.me.EyesightSnapshotEntity
 import com.np.process.data.me.ProfileBaselineEntity
 import com.np.process.data.me.WeightSnapshotEntity
@@ -69,6 +70,9 @@ interface BackupDao {
 
     @Query("SELECT * FROM writing_pieces")
     suspend fun getAllWritingPieces(): List<WritingPieceEntity>
+
+    @Query("SELECT * FROM hobby_sections")
+    suspend fun getAllHobbySections(): List<HobbySectionEntity>
 
     @Query("SELECT * FROM hobby_lessons")
     suspend fun getAllHobbyLessons(): List<HobbyLessonEntity>
@@ -159,6 +163,9 @@ interface BackupDao {
 
     @Insert(onConflict = OnConflictStrategy.REPLACE)
     suspend fun insertWritingPieces(items: List<WritingPieceEntity>)
+
+    @Insert(onConflict = OnConflictStrategy.REPLACE)
+    suspend fun insertHobbySections(items: List<HobbySectionEntity>)
 
     @Insert(onConflict = OnConflictStrategy.REPLACE)
     suspend fun insertHobbyLessons(items: List<HobbyLessonEntity>)
@@ -271,6 +278,9 @@ interface BackupDao {
 
     @Query("DELETE FROM hobby_practice_sessions")
     suspend fun deleteHobbyPractices()
+
+    @Query("DELETE FROM hobby_sections")
+    suspend fun deleteHobbySections()
 
     @Query("DELETE FROM responsibility_tasks")
     suspend fun deleteTasks()

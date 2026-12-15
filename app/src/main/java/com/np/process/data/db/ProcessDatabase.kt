@@ -19,6 +19,7 @@ import com.np.process.data.growth.VentureUpdateEntity
 import com.np.process.data.hobbies.HobbiesDao
 import com.np.process.data.hobbies.HobbyLessonEntity
 import com.np.process.data.hobbies.HobbyPracticeEntity
+import com.np.process.data.hobbies.HobbySectionEntity
 import com.np.process.data.me.EyesightSnapshotEntity
 import com.np.process.data.me.MeDao
 import com.np.process.data.me.ProfileBaselineEntity
@@ -60,6 +61,7 @@ import com.np.process.data.xp.XpProfileEntity
         JournalEntryEntity::class,
         PersonalPrincipleEntity::class,
         WritingPieceEntity::class,
+        HobbySectionEntity::class,
         HobbyLessonEntity::class,
         HobbyPracticeEntity::class,
         ResponsibilityTaskEntity::class,
@@ -80,7 +82,7 @@ import com.np.process.data.xp.XpProfileEntity
         ScratchpadEntity::class,
         ItemStepEntity::class,
     ],
-    version = 1,
+    version = 2,
     exportSchema = true,
 )
 abstract class ProcessDatabase : RoomDatabase() {

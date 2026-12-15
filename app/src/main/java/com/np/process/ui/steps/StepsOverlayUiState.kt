@@ -1,9 +1,11 @@
 package com.np.process.ui.steps
 
+import com.np.process.domain.responsibilities.TaskPromotionDestination
 import com.np.process.domain.steps.ItemStep
 import com.np.process.domain.steps.ItemStepId
 import com.np.process.domain.steps.StepTarget
 import com.np.process.domain.steps.StepsLoadState
+import com.np.process.ui.responsibilities.TaskPromotionDialogState
 
 // State: state/steps.md#4-overlay-states
 sealed interface StepsOverlayUiState {
@@ -17,6 +19,7 @@ sealed interface StepsOverlayUiState {
         val isInserting: Boolean = false,
         val inlineErrorMessage: String? = null,
         val editingStep: StepEditorState? = null,
+        val promotionDialog: TaskPromotionDialogState? = null,
         val clearDialog: StepClearConfirmationState? = null,
     ) : StepsOverlayUiState {
         val steps: List<ItemStep>
@@ -78,6 +81,18 @@ sealed interface StepsOverlayEvent {
     data object CloseEditStep : StepsOverlayEvent
 
     data class DeleteStep(val id: ItemStepId) : StepsOverlayEvent
+
+    data object OpenLogDestinationPicker : StepsOverlayEvent
+
+    data class SelectLogDestination(val destination: TaskPromotionDestination) : StepsOverlayEvent
+
+    data class UpdatePromotionForm(
+        val transform: (TaskPromotionDialogState.TaskForm) -> TaskPromotionDialogState.TaskForm,
+    ) : StepsOverlayEvent
+
+    data object SavePromotionTask : StepsOverlayEvent
+
+    data object ClosePromotionDialog : StepsOverlayEvent
 
     data object OpenClearDialog : StepsOverlayEvent
 

@@ -7,6 +7,8 @@ import androidx.datastore.preferences.core.edit
 import androidx.room.withTransaction
 import com.np.process.data.ProcessPreferenceKeys
 import com.np.process.data.db.ProcessDatabase
+import com.np.process.data.hobbies.HobbySectionEntity
+import com.np.process.data.hobbies.formatScheduleDaysCsv
 import com.np.process.data.xp.XpProfileEntity
 import com.np.process.domain.TimeProvider
 import com.np.process.domain.backup.AppBackupPayload
@@ -15,6 +17,7 @@ import com.np.process.domain.backup.BackupPolicies
 import com.np.process.domain.backup.BackupPreferences
 import com.np.process.domain.backup.BackupRepository
 import com.np.process.domain.backup.BackupSummary
+import com.np.process.domain.hobbies.HobbySection
 import com.np.process.domain.navigation.NavigationShellPolicy
 import com.np.process.domain.navigation.ScreenId
 import kotlinx.coroutines.CancellationException
@@ -52,6 +55,7 @@ class RoomBackupRepository(
                         journalEntries = backupDao.getAllJournalEntries().map { it.toBackup() },
                         personalPrinciples = backupDao.getAllPersonalPrinciples().map { it.toBackup() },
                         writingPieces = backupDao.getAllWritingPieces().map { it.toBackup() },
+                        hobbySections = backupDao.getAllHobbySections().map { it.toBackup() },
                         hobbyLessons = backupDao.getAllHobbyLessons().map { it.toBackup() },
                         hobbyPractices = backupDao.getAllHobbyPractices().map { it.toBackup() },
                         tasks = backupDao.getAllTasks().map { it.toBackup() },
@@ -97,8 +101,14 @@ class RoomBackupRepository(
                 backupDao.insertJournalEntries(payload.journalEntries.map { it.toEntity() })
                 backupDao.insertPersonalPrinciples(payload.personalPrinciples.map { it.toEntity() })
                 backupDao.insertWritingPieces(payload.writingPieces.map { it.toEntity() })
-                backupDao.insertHobbyLessons(payload.hobbyLessons.map { it.toEntity() })
-                backupDao.insertHobbyPractices(payload.hobbyPractices.map { it.toEntity() })
+                val (sectionEntities, legacyIdResolver) = resolveImportedHobbies(payload)
+                backupDao.insertHobbySections(sectionEntities)
+                backupDao.insertHobbyLessons(
+                    payload.hobbyLessons.map { it.toEntity(it.hobbyId ?: legacyIdResolver(it.hobbyName)) },
+                )
+                backupDao.insertHobbyPractices(
+                    payload.hobbyPractices.map { it.toEntity(it.hobbyId ?: legacyIdResolver(it.hobbyName)) },
+                )
                 backupDao.insertTasks(payload.tasks.map { it.toEntity() })
                 backupDao.insertRoutines(payload.routines.map { it.toEntity() })
                 backupDao.insertRoutineCompletions(payload.routineCompletions.map { it.toEntity() })
@@ -160,6 +170,7 @@ class RoomBackupRepository(
         backupDao.deleteWritingPieces()
         backupDao.deleteHobbyLessons()
         backupDao.deleteHobbyPractices()
+        backupDao.deleteHobbySections()
         backupDao.deleteTasks()
         backupDao.deleteRoutines()
         backupDao.deleteFinancialAccounts()
@@ -186,6 +197,7 @@ class RoomBackupRepository(
             dashboardPromoted = prefs[ProcessPreferenceKeys.DASHBOARD_PROMOTED],
             scratchpadPromoted = prefs[ProcessPreferenceKeys.SCRATCHPAD_PROMOTED],
             weeklyRunTarget = prefs[ProcessPreferenceKeys.MOVEMENT_WEEKLY_RUN_TARGET],
+            hobbiesSeeded = prefs[ProcessPreferenceKeys.HOBBIES_SEEDED],
             musicScheduleDays = prefs[ProcessPreferenceKeys.HOBBY_MUSIC_DAYS],
             artScheduleDays = prefs[ProcessPreferenceKeys.HOBBY_ART_DAYS],
             financesCurrencyCode = prefs[ProcessPreferenceKeys.FINANCES_CURRENCY_CODE],
@@ -207,10 +219,36 @@ class RoomBackupRepository(
         backup.dashboardPromoted?.let { prefs[ProcessPreferenceKeys.DASHBOARD_PROMOTED] = it }
         backup.scratchpadPromoted?.let { prefs[ProcessPreferenceKeys.SCRATCHPAD_PROMOTED] = it }
         backup.weeklyRunTarget?.let { prefs[ProcessPreferenceKeys.MOVEMENT_WEEKLY_RUN_TARGET] = it }
+        prefs[ProcessPreferenceKeys.HOBBIES_SEEDED] = true
         backup.musicScheduleDays?.let { prefs[ProcessPreferenceKeys.HOBBY_MUSIC_DAYS] = it }
         backup.artScheduleDays?.let { prefs[ProcessPreferenceKeys.HOBBY_ART_DAYS] = it }
         backup.financesCurrencyCode?.let { prefs[ProcessPreferenceKeys.FINANCES_CURRENCY_CODE] = it }
         backup.financesMonthlyEssentials?.let { prefs[ProcessPreferenceKeys.FINANCES_MONTHLY_ESSENTIALS] = it }
         backup.financesFiTarget?.takeIf { it > 0.0 }?.let { prefs[ProcessPreferenceKeys.FINANCES_FI_TARGET] = it }
+    }
+
+    private fun resolveImportedHobbies(
+        payload: AppBackupPayload,
+    ): Pair<List<HobbySectionEntity>, (String) -> Long> {
+        if (payload.hobbySections.isNotEmpty() || payload.preferences.hobbiesSeeded == true) {
+            val sections = payload.hobbySections.map { it.toEntity() }
+            val defaultId = sections.firstOrNull()?.id ?: 1L
+            val resolver: (String) -> Long = { legacyName ->
+                when (legacyName.uppercase()) {
+                    "ART" -> sections.firstOrNull { it.name.equals(HobbySection.DEFAULT_ART_NAME, ignoreCase = true) }?.id ?: defaultId
+                    else -> sections.firstOrNull { it.name.equals(HobbySection.DEFAULT_MUSIC_NAME, ignoreCase = true) }?.id ?: defaultId
+                }
+            }
+            return sections to resolver
+        }
+        val now = timeProvider.currentInstant().toEpochMilli()
+        val musicDays = payload.preferences.musicScheduleDays ?: formatScheduleDaysCsv(HobbySection.DEFAULT_MUSIC_DAYS)
+        val artDays = payload.preferences.artScheduleDays ?: formatScheduleDaysCsv(HobbySection.DEFAULT_ART_DAYS)
+        val seeded =
+            listOf(
+                HobbySectionEntity(id = 1L, name = HobbySection.DEFAULT_MUSIC_NAME, scheduleDaysCsv = musicDays, sortOrder = 0, updatedAtEpochMillis = now),
+                HobbySectionEntity(id = 2L, name = HobbySection.DEFAULT_ART_NAME, scheduleDaysCsv = artDays, sortOrder = 1, updatedAtEpochMillis = now),
+            )
+        return seeded to { legacyName -> if (legacyName.equals("ART", ignoreCase = true)) 2L else 1L }
     }
 }

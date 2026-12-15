@@ -57,7 +57,7 @@ Serve as the home overview (**Screen 1**) of **System - NP**, uniting overall pr
     - **People:** Consolidated cue when an **Occasion** falls within `7` days or one or more **People** have an overdue **Catch-Up Cadence**.
     - **Food:** Time-windowed prompt for Today's active **Meal Slot** (`< 11:00` **Breakfast**, `11:00–15:59` **Lunch**, `16:00–19:59` **Dinner**, `20:00+` **Snack**) when that **Meal Slot** has zero **Meal Entries** logged Today (cleared once an entry is logged for that slot Today, without prompting for earlier passed windows).
     - **Mind & Journal:** Gentle prompt when zero **Journal Entries** have been logged today.
-    - **Hobbies:** Scheduled-day prompt for **Music** and/or **Art** when Today is part of that hobby's **Hobby Practice Schedule** and zero **Practice Sessions** have been logged for that hobby today.
+    - **Hobbies:** One consolidated scheduled-day cue listing all hobbies whose **Hobby Practice Schedule** includes Today and have zero **Practice Sessions** logged for that hobby Today (updated as each due hobby logs Today, cleared once none remain due Today, and opening **Hobbies** on the first due hobby on tap).
     - **Me:** Gentle prompt when no **Weight Snapshot** has been logged yet.
   - Tapping a cue navigates directly to the target **Screen**.
 

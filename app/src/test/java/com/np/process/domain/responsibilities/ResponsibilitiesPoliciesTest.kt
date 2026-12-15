@@ -5,7 +5,9 @@ import org.junit.Assert.assertFalse
 import org.junit.Assert.assertTrue
 import org.junit.Test
 import java.time.DayOfWeek
+import java.time.Instant
 import java.time.LocalDate
+import java.time.ZoneOffset
 
 class ResponsibilitiesPoliciesTest {
     @Test
@@ -208,5 +210,59 @@ class ResponsibilitiesPoliciesTest {
             listOf("Overdue review", "Evening errand", "Future backlog"),
             ResponsibilitiesPolicies.activeBacklogTasks(tasks).map { it.title },
         )
+    }
+
+    @Test
+    fun promotionPrefill_splitsMultilineScratchpadAndIncludesStepParentContext() {
+        val today = LocalDate.of(2026, 12, 15)
+        val entryMillis = Instant.parse("2026-12-13T18:30:00Z").toEpochMilli()
+        val entryDate = LocalDate.of(2026, 12, 13)
+
+        val completedPrefill =
+            ResponsibilitiesPolicies.prefillTaskFromScratchpad(
+                text = "  File tax docs\nInclude bank PDF\nCall CA  ",
+                createdAtEpochMillis = entryMillis,
+                zoneId = ZoneOffset.UTC,
+                today = today,
+                destination = TaskPromotionDestination.COMPLETED_TASK,
+            )
+        assertEquals("File tax docs", completedPrefill.title)
+        assertEquals("Include bank PDF\nCall CA", completedPrefill.notes)
+        assertEquals(entryDate, completedPrefill.completionDate)
+        assertEquals(entryMillis, completedPrefill.sourceCreationMillis)
+
+        val activeFromScratchpad =
+            ResponsibilitiesPolicies.prefillTaskFromScratchpad(
+                text = "Buy filter",
+                createdAtEpochMillis = entryMillis,
+                zoneId = ZoneOffset.UTC,
+                today = today,
+                destination = TaskPromotionDestination.ACTIVE_TASK,
+            )
+        assertEquals("Buy filter", activeFromScratchpad.title)
+        assertEquals("", activeFromScratchpad.notes)
+        assertEquals(today, activeFromScratchpad.dueDate)
+        assertEquals(null, activeFromScratchpad.completionDate)
+
+        val activeFromStep =
+            ResponsibilitiesPolicies.prefillTaskFromStep(
+                stepText = "Call dentist",
+                parentTitle = "Health checkup",
+                today = today,
+                destination = TaskPromotionDestination.ACTIVE_TASK,
+            )
+        assertEquals("Call dentist", activeFromStep.title)
+        assertEquals("From: Health checkup", activeFromStep.notes)
+        assertEquals(today, activeFromStep.dueDate)
+        assertEquals(null, activeFromStep.completionDate)
+
+        val completedFromStep =
+            ResponsibilitiesPolicies.prefillTaskFromStep(
+                stepText = "Confirm slot",
+                parentTitle = "Health checkup",
+                today = today,
+                destination = TaskPromotionDestination.COMPLETED_TASK,
+            )
+        assertEquals(today, completedFromStep.completionDate)
     }
 }

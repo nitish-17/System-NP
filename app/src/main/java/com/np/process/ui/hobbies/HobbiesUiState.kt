@@ -1,10 +1,12 @@
 package com.np.process.ui.hobbies
 
-import com.np.process.domain.hobbies.HobbyKind
+import com.np.process.domain.hobbies.HobbyId
 import com.np.process.domain.hobbies.HobbyLesson
 import com.np.process.domain.hobbies.HobbyLessonId
 import com.np.process.domain.hobbies.HobbyPracticeId
 import com.np.process.domain.hobbies.HobbyPracticeSession
+import com.np.process.domain.hobbies.HobbySection
+import com.np.process.domain.navigation.SectionId
 import java.time.DayOfWeek
 import java.time.LocalDate
 
@@ -13,10 +15,10 @@ sealed interface HobbiesUiState {
     data object Loading : HobbiesUiState
 
     data class Content(
-        val schedules: Map<HobbyKind, Set<DayOfWeek>>,
+        val sections: List<HobbySection>,
         val lessons: List<HobbyLesson>,
         val practiceSessions: List<HobbyPracticeSession>,
-        val completedExpandedByHobby: Map<HobbyKind, Boolean> = emptyMap(),
+        val completedExpandedByHobby: Map<HobbyId, Boolean> = emptyMap(),
         val activeEditor: ActiveHobbyEditor? = null,
         val pendingDelete: PendingHobbyDelete? = null,
         val inlineErrorMessage: String? = null,
@@ -26,10 +28,23 @@ sealed interface HobbiesUiState {
     data class Error(val message: String) : HobbiesUiState
 }
 
+sealed interface HobbiesEffect {
+    data class SelectSection(val sectionId: SectionId) : HobbiesEffect
+}
+
 sealed interface ActiveHobbyEditor {
+    data class SectionEditor(
+        val hobbyId: HobbyId?,
+        val nameInput: String,
+        val nameError: String? = null,
+        val saveError: String? = null,
+        val isSaving: Boolean = false,
+    ) : ActiveHobbyEditor
+
     data class LessonEditor(
         val lessonId: HobbyLessonId?,
-        val hobby: HobbyKind,
+        val hobbyId: HobbyId,
+        val hobbyName: String,
         val titleInput: String,
         val notesInput: String,
         val titleError: String? = null,
@@ -39,7 +54,8 @@ sealed interface ActiveHobbyEditor {
 
     data class PracticeEditor(
         val practiceId: HobbyPracticeId?,
-        val hobby: HobbyKind,
+        val hobbyId: HobbyId,
+        val hobbyName: String,
         val date: LocalDate,
         val durationInput: String,
         val lessonTitleInput: String,
@@ -51,6 +67,8 @@ sealed interface ActiveHobbyEditor {
 }
 
 sealed interface PendingHobbyDelete {
+    data class Section(val section: HobbySection) : PendingHobbyDelete
+
     data class Lesson(val lesson: HobbyLesson) : PendingHobbyDelete
 
     data class Practice(val session: HobbyPracticeSession) : PendingHobbyDelete
@@ -61,20 +79,28 @@ sealed interface HobbiesEvent {
 
     data object DismissInlineError : HobbiesEvent
 
+    data class OpenHobbyEditor(val section: HobbySection? = null) : HobbiesEvent
+
+    data class UpdateHobbyName(val input: String) : HobbiesEvent
+
+    data object SaveHobby : HobbiesEvent
+
+    data class RequestDeleteHobby(val section: HobbySection) : HobbiesEvent
+
     data class TogglePracticeDay(
-        val hobby: HobbyKind,
+        val hobbyId: HobbyId,
         val day: DayOfWeek,
     ) : HobbiesEvent
 
-    data class ToggleCompletedExpanded(val hobby: HobbyKind) : HobbiesEvent
+    data class ToggleCompletedExpanded(val hobbyId: HobbyId) : HobbiesEvent
 
     data class OpenLessonEditor(
-        val hobby: HobbyKind,
+        val section: HobbySection,
         val lesson: HobbyLesson? = null,
     ) : HobbiesEvent
 
     data class OpenPracticeEditor(
-        val hobby: HobbyKind,
+        val section: HobbySection,
         val session: HobbyPracticeSession? = null,
     ) : HobbiesEvent
 
@@ -87,12 +113,12 @@ sealed interface HobbiesEvent {
     data object SaveLesson : HobbiesEvent
 
     data class MoveLessonUp(
-        val hobby: HobbyKind,
+        val hobbyId: HobbyId,
         val id: HobbyLessonId,
     ) : HobbiesEvent
 
     data class MoveLessonDown(
-        val hobby: HobbyKind,
+        val hobbyId: HobbyId,
         val id: HobbyLessonId,
     ) : HobbiesEvent
 

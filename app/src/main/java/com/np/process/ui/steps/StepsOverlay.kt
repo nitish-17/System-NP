@@ -22,6 +22,7 @@ import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
@@ -56,6 +57,7 @@ import com.np.process.ui.common.ProcessInlineErrorBanner
 import com.np.process.ui.common.ProcessLoadingState
 import com.np.process.ui.common.ProcessPaperInputBar
 import com.np.process.ui.common.ProcessPaperTopBar
+import com.np.process.ui.responsibilities.TaskPromotionDialogHost
 import com.np.process.ui.theme.ProcessSpacing
 import com.np.process.ui.theme.ProcessTokens
 import com.np.process.ui.theme.tabular
@@ -106,6 +108,16 @@ fun StepsOverlay(
 
     state.editingStep?.let { editor ->
         StepEditDialog(editor = editor, onEvent = onEvent)
+    }
+
+    state.promotionDialog?.let { promotion ->
+        TaskPromotionDialogHost(
+            state = promotion,
+            onSelectDestination = { dest -> onEvent(StepsOverlayEvent.SelectLogDestination(dest)) },
+            onUpdateForm = { transform -> onEvent(StepsOverlayEvent.UpdatePromotionForm(transform)) },
+            onSaveTask = { onEvent(StepsOverlayEvent.SavePromotionTask) },
+            onDismiss = { onEvent(StepsOverlayEvent.ClosePromotionDialog) },
+        )
     }
 
     state.clearDialog?.let { clearState ->
@@ -381,5 +393,12 @@ private fun StepEditDialog(
             maxLines = 6,
             modifier = Modifier.fillMaxWidth(),
         )
+        OutlinedButton(
+            onClick = { onEvent(StepsOverlayEvent.OpenLogDestinationPicker) },
+            enabled = !editor.isSaving,
+            modifier = Modifier.fillMaxWidth(),
+        ) {
+            Text("Log to…")
+        }
     }
 }

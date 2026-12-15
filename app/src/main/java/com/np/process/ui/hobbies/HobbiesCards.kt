@@ -32,8 +32,8 @@ import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
-import com.np.process.domain.hobbies.HobbyKind
 import com.np.process.domain.hobbies.HobbyLesson
+import com.np.process.domain.hobbies.HobbySection
 import com.np.process.ui.common.ProcessGroupedCard
 import com.np.process.ui.common.ProcessStatusPill
 import com.np.process.ui.common.ProcessTone
@@ -46,7 +46,7 @@ import java.util.Locale
 // State: state/hobbies.md#4-screen-states
 @Composable
 internal fun PracticeScheduleCard(
-    hobby: HobbyKind,
+    hobby: HobbySection,
     selectedDays: Set<DayOfWeek>,
     onToggleDay: (DayOfWeek) -> Unit,
 ) {
@@ -58,7 +58,7 @@ internal fun PracticeScheduleCard(
                 verticalAlignment = Alignment.CenterVertically,
             ) {
                 Text(
-                    text = "${hobby.title} Practice Days",
+                    text = "${hobby.name} Practice Days",
                     style = MaterialTheme.typography.titleSmall,
                     color = MaterialTheme.colorScheme.onSurface,
                     maxLines = 1,
@@ -142,7 +142,7 @@ private fun DayTogglePill(
 
 @Composable
 internal fun CurrentLessonCard(
-    hobby: HobbyKind,
+    hobby: HobbySection,
     currentLesson: HobbyLesson?,
     onCompleteAndAdvance: (HobbyLesson) -> Unit,
     onAddLesson: () -> Unit,
@@ -165,7 +165,7 @@ internal fun CurrentLessonCard(
             }
             if (currentLesson == null) {
                 Text(
-                    text = "No lessons queued for ${hobby.title} yet.",
+                    text = "No lessons queued for ${hobby.name} yet.",
                     style = MaterialTheme.typography.bodyMedium,
                     color = MaterialTheme.colorScheme.onSurfaceVariant,
                 )

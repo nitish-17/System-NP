@@ -24,7 +24,10 @@ Provide a full-screen pen-and-paper **Steps Overlay** for pre-visualizing and or
     - **Number Mode (default on insert):** Displays the step's 1-based sequence number (`1.`, `2.`, `3.`, ...). Tapping the number switches that step to **Checkbox** mode.
     - **Checkbox Mode:** Displays an interactive checkbox (unchecked initially). Tapping the checkbox toggles checked/unchecked without changing text color or applying strike-through; **long-pressing** the checkbox switches that step back to its 1-based number.
     - **Routine Steps:** Checked step states inside a **Routine** remain manual (never auto-unchecked on **Routine** completion or day change).
-  - **Step Text:** Plain readable multi-line text; tapping the step text opens an **Edit** dialog (`Save`, `Cancel`, and `Delete` for that single step; blank text rejected).
+  - **Step Text & Log to Responsibilities:** Plain readable multi-line text; tapping the step text opens an **Edit** dialog (`Save`, `Cancel`, `Delete` for that single step, and **Log to…**; blank text rejected).
+    - **Log to…** offers two **Responsibilities** destinations: **Active Task** and **Completed Task**.
+    - Selecting a destination opens a pre-filled **Task** creation prompt with the step text as `Title`, the parent item's title/text pre-filled in `Notes` for context, and Today as the default date (`Due Date` = Today for **Active Task**; completion date = Today for **Completed Task**). Canceling discards only the draft **Task**.
+    - Saving creates the **Task** under standard **Responsibilities** **XP** and **Dashboard** rules (`0 XP` on **Active Task** save; `25 XP` on **Completed Task** save, independent of the permanent `5 XP` earned on **Item Step** insert), while **always keeping** the original **Item Step** intact inside **Steps Overlay**.
   - **Reorder Arrows:** Compact Move Up / Move Down arrow controls on each step row (`1.`, `2.`, `3.` update dynamically with position).
 - **Bottom Input Bar:**
   - Multi-line text input expanding up to `3` visible lines at a time (scrolling internally beyond `3` lines) paired with an **Insert** button (disabled/ignored when blank).
@@ -40,4 +43,4 @@ Provide a full-screen pen-and-paper **Steps Overlay** for pre-visualizing and or
 - **Loading:** Centered loading indicator while the target item's **Item Steps** load.
 - **Empty:** Plain, borderless empty prompt (with **Clear** disabled and the bottom input bar ready).
 - **Content:** Renders the header + **Clear** button, scrollable step list with hairline dividers and reorder arrows, and bottom multi-line input bar cleanly on `720 × 1080` without clipping.
-- **Recoverable Error:** Non-blocking inline error message with retry while preserving unsaved input text.
+- **Recoverable Error:** Non-blocking inline error message with retry while preserving unsaved input text and existing **Item Steps** (including if a **Log to…** save fails).

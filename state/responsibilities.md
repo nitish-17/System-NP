@@ -13,7 +13,7 @@ Manage one-off **Tasks** and recurring **Routines** across daily work, home chor
 ## 3. Capabilities
 - **One-Off Tasks:**
   - Captures required `Title` (non-blank), optional `Due Date` (defaults to Today when added from **Today**, or unset when added from **Backlog**), `Category` (`Work`, `Home`, `Errands`, `Other`), **Time Block** (`Anytime`, `Morning`, `Afternoon`, `Evening`, `Night`), **Energy Level** (`Any`, `Low`, `Medium`, `High`), and optional `Notes`.
-  - Supports Add, Edit, Schedule for Today, Complete, Undo / Reopen, and Delete (with confirmation).
+  - Supports Add, Edit, Schedule for Today, Complete, Undo / Reopen, and Delete (with confirmation), as well as pre-filled creation via **Log to…** from **Scratchpad** (including copying attached **Item Steps**) and **Steps Overlay**.
   - Completing a **Task** records Today's completion date, awards `25 XP`, and displays a reward notification.
   - Undoing / reopening a completed **Task** or deleting a completed **Task** clears that completion and deducts its `25 XP`. Editing an existing **Task** never double-counts **XP**.
 - **Recurring Routines:**

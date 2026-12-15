@@ -109,6 +109,13 @@ class BackupJsonCodecAndPoliciesTest {
         val badItemStep =
             base.copy(itemSteps = listOf(BackupItemStep(1L, "RESPONSIBILITY_TASK", 999L, "Orphan", 0, "NUMBER", false, 100L)))
         assertTrue(BackupJsonCodec.decodeAndValidate(BackupJsonCodec.encode(badItemStep)).isFailure)
+
+        val badHobbyPractice =
+            base.copy(
+                hobbySections = listOf(BackupHobbySection(1L, "Music", "MONDAY", 0, 100L)),
+                hobbyPractices = listOf(BackupHobbyPractice(2L, hobbyId = 999L, dateEpochDay = 20000L, updatedAtEpochMillis = 100L)),
+            )
+        assertTrue(BackupJsonCodec.decodeAndValidate(BackupJsonCodec.encode(badHobbyPractice)).isFailure)
     }
 
     @Test

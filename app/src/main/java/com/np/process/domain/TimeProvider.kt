@@ -11,6 +11,7 @@ import java.time.Duration
 import java.time.Instant
 import java.time.LocalDate
 import java.time.LocalTime
+import java.time.ZoneId
 
 class TimeProvider(
     private val clock: Clock,
@@ -20,6 +21,8 @@ class TimeProvider(
     fun currentDate(): LocalDate = LocalDate.now(clock)
 
     fun currentTime(): LocalTime = LocalTime.now(clock)
+
+    fun zoneId(): ZoneId = clock.zone
 
     fun observeCurrentDate(): Flow<LocalDate> =
         flow {

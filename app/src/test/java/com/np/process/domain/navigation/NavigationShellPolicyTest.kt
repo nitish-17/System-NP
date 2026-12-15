@@ -360,16 +360,26 @@ class NavigationShellPolicyTest {
     }
 
     @Test
-    fun hobbiesScreen_isRegisteredAsRareFeatureWithMusicAndArtSections() {
+    fun hobbiesScreen_isRegisteredAsRareFeatureWithDynamicSections() {
         val hobbies = ScreenRegistry.findById(ScreenRegistry.HOBBIES)!!
         assertEquals(ScreenKind.FEATURE, hobbies.kind)
         assertTrue(ScreenRegistry.HOBBIES !in ScreenRegistry.defaultPinnedScreenIds)
         val pinnedWithHobbies =
             NavigationShellPolicy.pinScreen(ScreenRegistry.defaultPinnedScreenIds, ScreenRegistry.HOBBIES)
         assertTrue(ScreenRegistry.HOBBIES in pinnedWithHobbies)
+        assertTrue(NavigationShellPolicy.visibleSectionsFor(hobbies).isEmpty())
         assertEquals(
-            listOf("Music", "Art"),
-            NavigationShellPolicy.visibleSectionsFor(hobbies).map { it.title },
+            listOf("Music", "Game"),
+            NavigationShellPolicy
+                .visibleSectionsFor(
+                    hobbies.copy(
+                        sections =
+                            listOf(
+                                ScreenSection(SectionId("hobby_1"), "Music"),
+                                ScreenSection(SectionId("hobby_3"), "Game"),
+                            ),
+                    ),
+                ).map { it.title },
         )
     }
 

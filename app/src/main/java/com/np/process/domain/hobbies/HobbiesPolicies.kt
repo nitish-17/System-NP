@@ -1,7 +1,14 @@
 package com.np.process.domain.hobbies
 
+import com.np.process.domain.navigation.SectionId
 import java.time.DayOfWeek
 import java.time.LocalDate
+
+sealed interface HobbySectionValidationResult {
+    data class Valid(val name: String) : HobbySectionValidationResult
+
+    data class Invalid(val nameError: String) : HobbySectionValidationResult
+}
 
 sealed interface LessonValidationResult {
     data class Valid(
@@ -26,6 +33,30 @@ sealed interface PracticeValidationResult {
 // State: state/hobbies.md#3-capabilities
 object HobbiesPolicies {
     private const val MAX_DURATION_MINUTES = 1440
+
+    fun validateHobbyName(
+        nameInput: String,
+        existingSections: List<HobbySection>,
+        editingId: HobbyId? = null,
+    ): HobbySectionValidationResult {
+        val trimmed = nameInput.trim()
+        if (trimmed.isEmpty()) {
+            return HobbySectionValidationResult.Invalid("Enter a hobby name.")
+        }
+        val duplicateExists =
+            existingSections.any { it.id != editingId && it.name.equals(trimmed, ignoreCase = true) }
+        if (duplicateExists) {
+            return HobbySectionValidationResult.Invalid("\"$trimmed\" already exists.")
+        }
+        return HobbySectionValidationResult.Valid(trimmed)
+    }
+
+    fun resolveSection(
+        sections: List<HobbySection>,
+        sectionId: SectionId?,
+    ): HobbySection? =
+        sectionId?.let { id -> sections.firstOrNull { it.sectionId == id } }
+            ?: sections.firstOrNull()
 
     fun validateLessonInput(
         titleInput: String,
@@ -68,18 +99,18 @@ object HobbiesPolicies {
 
     fun activeQueueFor(
         lessons: List<HobbyLesson>,
-        hobby: HobbyKind,
+        hobbyId: HobbyId,
     ): List<HobbyLesson> =
         lessons
-            .filter { it.hobby == hobby && !it.isCompleted }
+            .filter { it.hobbyId == hobbyId && !it.isCompleted }
             .sortedWith(compareBy<HobbyLesson> { it.sortOrder }.thenBy { it.id.value })
 
     fun completedHistoryFor(
         lessons: List<HobbyLesson>,
-        hobby: HobbyKind,
+        hobbyId: HobbyId,
     ): List<HobbyLesson> =
         lessons
-            .filter { it.hobby == hobby && it.isCompleted }
+            .filter { it.hobbyId == hobbyId && it.isCompleted }
             .sortedWith(
                 compareByDescending<HobbyLesson> { it.completedAtEpochMillis ?: it.updatedAtEpochMillis }
                     .thenByDescending { it.id.value },
@@ -87,15 +118,15 @@ object HobbiesPolicies {
 
     fun currentLessonFor(
         lessons: List<HobbyLesson>,
-        hobby: HobbyKind,
-    ): HobbyLesson? = activeQueueFor(lessons, hobby).firstOrNull()
+        hobbyId: HobbyId,
+    ): HobbyLesson? = activeQueueFor(lessons, hobbyId).firstOrNull()
 
     fun moveLessonUp(
         lessons: List<HobbyLesson>,
-        hobby: HobbyKind,
+        hobbyId: HobbyId,
         targetId: HobbyLessonId,
     ): List<HobbyLesson> {
-        val sorted = activeQueueFor(lessons, hobby).toMutableList()
+        val sorted = activeQueueFor(lessons, hobbyId).toMutableList()
         val index = sorted.indexOfFirst { it.id == targetId }
         if (index <= 0) return sorted
         val prev = sorted[index - 1]
@@ -106,10 +137,10 @@ object HobbiesPolicies {
 
     fun moveLessonDown(
         lessons: List<HobbyLesson>,
-        hobby: HobbyKind,
+        hobbyId: HobbyId,
         targetId: HobbyLessonId,
     ): List<HobbyLesson> {
-        val sorted = activeQueueFor(lessons, hobby).toMutableList()
+        val sorted = activeQueueFor(lessons, hobbyId).toMutableList()
         val index = sorted.indexOfFirst { it.id == targetId }
         if (index == -1 || index >= sorted.lastIndex) return sorted
         val next = sorted[index + 1]
@@ -126,9 +157,17 @@ object HobbiesPolicies {
         )
 
     fun isPracticeCueDueToday(
-        hobby: HobbyKind,
-        scheduleDays: Set<DayOfWeek>,
+        section: HobbySection,
         todayPractices: List<HobbyPracticeSession>,
         today: LocalDate,
-    ): Boolean = today.dayOfWeek in scheduleDays && todayPractices.none { it.hobby == hobby }
+    ): Boolean = today.dayOfWeek in section.scheduleDays && todayPractices.none { it.hobbyId == section.id }
+
+    fun dueSectionsToday(
+        sections: List<HobbySection>,
+        todayPractices: List<HobbyPracticeSession>,
+        today: LocalDate,
+    ): List<HobbySection> =
+        sections
+            .sortedWith(compareBy<HobbySection> { it.sortOrder }.thenBy { it.id.value })
+            .filter { isPracticeCueDueToday(it, todayPractices, today) }
 }

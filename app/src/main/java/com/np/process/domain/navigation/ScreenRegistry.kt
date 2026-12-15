@@ -22,9 +22,6 @@ object ScreenRegistry {
     val MIND_SECTION_PRINCIPLES = SectionId("principles")
     val MIND_SECTION_WRITING = SectionId("writing")
 
-    val HOBBIES_SECTION_MUSIC = SectionId("music")
-    val HOBBIES_SECTION_ART = SectionId("art")
-
     val RESPONSIBILITIES_SECTION_TODAY = SectionId("today")
     val RESPONSIBILITIES_SECTION_ROUTINES = SectionId("routines")
     val RESPONSIBILITIES_SECTION_BACKLOG = SectionId("backlog")
@@ -129,11 +126,6 @@ object ScreenRegistry {
                 title = "Hobbies",
                 icon = ScreenIcon.HOBBIES,
                 kind = ScreenKind.FEATURE,
-                sections =
-                    listOf(
-                        ScreenSection(HOBBIES_SECTION_MUSIC, "Music"),
-                        ScreenSection(HOBBIES_SECTION_ART, "Art"),
-                    ),
             ),
             ScreenDescriptor(
                 id = FINANCES,

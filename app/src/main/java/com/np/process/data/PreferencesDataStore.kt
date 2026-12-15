@@ -21,6 +21,7 @@ internal object ProcessPreferenceKeys {
     val DASHBOARD_PROMOTED = booleanPreferencesKey("dashboard_screen_one_promoted")
     val SCRATCHPAD_PROMOTED = booleanPreferencesKey("scratchpad_bottom_bar_promoted")
     val MOVEMENT_WEEKLY_RUN_TARGET = intPreferencesKey("movement_weekly_run_target")
+    val HOBBIES_SEEDED = booleanPreferencesKey("hobbies_seeded")
     val HOBBY_MUSIC_DAYS = stringPreferencesKey("hobby_schedule_music")
     val HOBBY_ART_DAYS = stringPreferencesKey("hobby_schedule_art")
     val FINANCES_CURRENCY_CODE = stringPreferencesKey("finances_currency_code")

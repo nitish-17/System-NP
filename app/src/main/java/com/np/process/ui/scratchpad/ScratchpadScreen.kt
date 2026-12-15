@@ -45,6 +45,7 @@ import com.np.process.ui.common.ProcessInlineErrorBanner
 import com.np.process.ui.common.ProcessLoadingState
 import com.np.process.ui.common.ProcessPaperInputBar
 import com.np.process.ui.common.ProcessPaperTopBar
+import com.np.process.ui.responsibilities.TaskPromotionDialogHost
 import com.np.process.ui.theme.ProcessSpacing
 import com.np.process.ui.theme.ProcessTokens
 import com.np.process.ui.theme.tabular
@@ -75,6 +76,15 @@ fun ScratchpadScreen(
             )
             uiState.editingEntry?.let { editor ->
                 ScratchpadEditDialog(editor = editor, onEvent = onEvent)
+            }
+            uiState.promotionDialog?.let { promotion ->
+                TaskPromotionDialogHost(
+                    state = promotion,
+                    onSelectDestination = { dest -> onEvent(ScratchpadEvent.SelectLogDestination(dest)) },
+                    onUpdateForm = { transform -> onEvent(ScratchpadEvent.UpdatePromotionForm(transform)) },
+                    onSaveTask = { onEvent(ScratchpadEvent.SavePromotionTask) },
+                    onDismiss = { onEvent(ScratchpadEvent.ClosePromotionDialog) },
+                )
             }
             uiState.clearDialog?.let { clearState ->
                 ScratchpadClearDialog(

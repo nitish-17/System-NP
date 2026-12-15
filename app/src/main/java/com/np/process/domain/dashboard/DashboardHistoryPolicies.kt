@@ -84,6 +84,7 @@ object DashboardHistoryPolicies {
                         eyesightSnapshots = eyesightsByDate[date].orEmpty(),
                         journalEntries = journalByDate[date].orEmpty(),
                         writingPieces = writingByDate[date].orEmpty(),
+                        hobbySectionsById = data.hobbySectionsById,
                         hobbyPractices = hobbiesByDate[date].orEmpty(),
                         completedTasksToday = tasksByDate[date].orEmpty(),
                         completedRoutinesToday = routinesByDate[date].orEmpty(),

@@ -31,6 +31,11 @@ internal fun HobbyEditorHost(
     onEvent: (HobbiesEvent) -> Unit,
 ) {
     when (editor) {
+        is ActiveHobbyEditor.SectionEditor ->
+            SectionEditorDialog(
+                editor = editor,
+                onEvent = onEvent,
+            )
         is ActiveHobbyEditor.LessonEditor ->
             LessonEditorDialog(
                 editor = editor,
@@ -53,18 +58,50 @@ internal fun DeleteHobbyDialog(
     onConfirm: () -> Unit,
     onDismiss: () -> Unit,
 ) {
-    val label =
+    val (title, message) =
         when (target) {
-            is PendingHobbyDelete.Lesson -> "lesson \"${target.lesson.title}\""
+            is PendingHobbyDelete.Section ->
+                "Delete hobby" to
+                    "Delete \"${target.section.name}\"? This also deletes its lessons, practice logs, and deducts their XP."
+            is PendingHobbyDelete.Lesson ->
+                "Delete item" to "Remove lesson \"${target.lesson.title}\"?"
             is PendingHobbyDelete.Practice ->
-                "practice session on ${formatDisplayDate(target.session.date)}"
+                "Delete item" to
+                    "Remove practice session on ${formatDisplayDate(target.session.date)}?"
         }
     ProcessConfirmDialog(
-        title = "Delete item",
-        message = "Remove $label?",
+        title = title,
+        message = message,
         onConfirm = onConfirm,
         onDismiss = onDismiss,
     )
+}
+
+@Composable
+private fun SectionEditorDialog(
+    editor: ActiveHobbyEditor.SectionEditor,
+    onEvent: (HobbiesEvent) -> Unit,
+) {
+    ProcessFormDialog(
+        title = if (editor.hobbyId == null) "Add Hobby" else "Rename Hobby",
+        onDismiss = { onEvent(HobbiesEvent.CloseEditor) },
+        onConfirm = { onEvent(HobbiesEvent.SaveHobby) },
+        isSaving = editor.isSaving,
+        errorMessage = editor.saveError,
+    ) {
+        OutlinedTextField(
+            value = editor.nameInput,
+            onValueChange = { onEvent(HobbiesEvent.UpdateHobbyName(it)) },
+            label = { Text("Hobby name") },
+            placeholder = { Text("e.g. Music, Art, Gaming") },
+            isError = editor.nameError != null,
+            supportingText = editor.nameError?.let { msg -> { Text(msg) } },
+            singleLine = true,
+            keyboardOptions = KeyboardOptions(imeAction = ImeAction.Done),
+            keyboardActions = KeyboardActions(onDone = { onEvent(HobbiesEvent.SaveHobby) }),
+            modifier = Modifier.fillMaxWidth(),
+        )
+    }
 }
 
 @Composable
@@ -75,7 +112,7 @@ private fun LessonEditorDialog(
 ) {
     val focusManager = LocalFocusManager.current
     ProcessFormDialog(
-        title = if (editor.lessonId == null) "Add ${editor.hobby.title} Lesson" else "Edit Lesson",
+        title = if (editor.lessonId == null) "Add ${editor.hobbyName} Lesson" else "Edit Lesson",
         onDismiss = { onEvent(HobbiesEvent.CloseEditor) },
         onConfirm = { onEvent(HobbiesEvent.SaveLesson) },
         isSaving = editor.isSaving,
@@ -115,7 +152,7 @@ private fun PracticeEditorDialog(
     var showDatePicker by remember { mutableStateOf(false) }
 
     ProcessFormDialog(
-        title = if (editor.practiceId == null) "Log ${editor.hobby.title} Practice" else "Edit Practice",
+        title = if (editor.practiceId == null) "Log ${editor.hobbyName} Practice" else "Edit Practice",
         onDismiss = { onEvent(HobbiesEvent.CloseEditor) },
         onConfirm = { onEvent(HobbiesEvent.SavePractice) },
         isSaving = editor.isSaving,

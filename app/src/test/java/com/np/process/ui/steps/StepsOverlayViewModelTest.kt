@@ -1,5 +1,16 @@
 package com.np.process.ui.steps
 
+import com.np.process.domain.TimeProvider
+import com.np.process.domain.responsibilities.EnergyLevel
+import com.np.process.domain.responsibilities.ResponsibilitiesLoadState
+import com.np.process.domain.responsibilities.ResponsibilitiesRepository
+import com.np.process.domain.responsibilities.ResponsibilitiesSummary
+import com.np.process.domain.responsibilities.ResponsibilityCategory
+import com.np.process.domain.responsibilities.RoutineCadence
+import com.np.process.domain.responsibilities.RoutineId
+import com.np.process.domain.responsibilities.TaskId
+import com.np.process.domain.responsibilities.TaskPromotionDestination
+import com.np.process.domain.responsibilities.TimeBlock
 import com.np.process.domain.steps.ItemStep
 import com.np.process.domain.steps.ItemStepId
 import com.np.process.domain.steps.ItemStepMode
@@ -7,6 +18,7 @@ import com.np.process.domain.steps.StepTarget
 import com.np.process.domain.steps.StepTargetType
 import com.np.process.domain.steps.StepsLoadState
 import com.np.process.domain.steps.StepsRepository
+import com.np.process.ui.responsibilities.TaskPromotionDialogState
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.ExperimentalCoroutinesApi
 import kotlinx.coroutines.flow.Flow
@@ -25,6 +37,10 @@ import org.junit.Assert.assertTrue
 import org.junit.Before
 import org.junit.Test
 import java.io.IOException
+import java.time.Clock
+import java.time.Instant
+import java.time.LocalDate
+import java.time.ZoneOffset
 
 @OptIn(ExperimentalCoroutinesApi::class)
 class StepsOverlayViewModelTest {
@@ -131,6 +147,45 @@ class StepsOverlayViewModelTest {
             assertTrue(open.inlineErrorMessage != null)
         }
 
+    @Test
+    fun logStepToResponsibilities_prefillsParentContextAndKeepsOriginalStepIntact() =
+        runTest {
+            val stepsRepo = FakeStepsRepository()
+            val respRepo = FakeStepPromotionResponsibilitiesRepository()
+            val fixedClock = Clock.fixed(Instant.parse("2026-12-15T06:00:00Z"), ZoneOffset.UTC)
+            val vm = StepsOverlayViewModel(stepsRepo, respRepo, TimeProvider(fixedClock))
+            backgroundScope.launch(UnconfinedTestDispatcher(testScheduler)) {
+                vm.uiState.collect {}
+            }
+
+            vm.onEvent(StepsOverlayEvent.Open(StepTarget(StepTargetType.SCRATCHPAD_ENTRY, 7L), "Launch prep"))
+            vm.onEvent(StepsOverlayEvent.UpdateInput("Update screenshots"))
+            vm.onEvent(StepsOverlayEvent.InsertStep)
+            var open = vm.uiState.value as StepsOverlayUiState.Open
+            val step = open.steps.single()
+
+            vm.onEvent(StepsOverlayEvent.OpenEditStep(step))
+            vm.onEvent(StepsOverlayEvent.OpenLogDestinationPicker)
+            open = vm.uiState.value as StepsOverlayUiState.Open
+            assertNull(open.editingStep)
+            assertTrue(open.promotionDialog is TaskPromotionDialogState.DestinationPicker)
+
+            vm.onEvent(StepsOverlayEvent.SelectLogDestination(TaskPromotionDestination.ACTIVE_TASK))
+            open = vm.uiState.value as StepsOverlayUiState.Open
+            val form = open.promotionDialog as TaskPromotionDialogState.TaskForm
+            assertEquals("Update screenshots", form.titleInput)
+            assertEquals("From: Launch prep", form.notesInput)
+            assertEquals(LocalDate.of(2026, 12, 15), form.date)
+            assertFalse(form.markCompleted)
+
+            vm.onEvent(StepsOverlayEvent.SavePromotionTask)
+            open = vm.uiState.value as StepsOverlayUiState.Open
+            assertNull(open.promotionDialog)
+            assertEquals(1, open.steps.size)
+            assertEquals(1, respRepo.recordedTitles.size)
+            assertEquals("Update screenshots", respRepo.recordedTitles.single())
+        }
+
     private class FakeStepsRepository : StepsRepository {
         private var nextId = 1L
         private val allSteps = MutableStateFlow<List<ItemStep>>(emptyList())
@@ -225,5 +280,60 @@ class StepsOverlayViewModelTest {
             allSteps.value = allSteps.value.filterNot { it.target == target }
             return Result.success(Unit)
         }
+    }
+
+    private class FakeStepPromotionResponsibilitiesRepository : ResponsibilitiesRepository {
+        val recordedTitles = mutableListOf<String>()
+
+        override val responsibilitiesState: Flow<ResponsibilitiesLoadState> =
+            MutableStateFlow(ResponsibilitiesLoadState.Loaded(ResponsibilitiesSummary()))
+
+        override fun retryLoad() = Unit
+
+        override suspend fun upsertTask(
+            id: TaskId?,
+            title: String,
+            dueDate: LocalDate?,
+            category: ResponsibilityCategory,
+            timeBlock: TimeBlock,
+            energyLevel: EnergyLevel,
+            notes: String?,
+        ): Result<Unit> = Result.success(Unit)
+
+        override suspend fun createPromotedTask(
+            title: String,
+            dueDate: LocalDate?,
+            category: ResponsibilityCategory,
+            timeBlock: TimeBlock,
+            energyLevel: EnergyLevel,
+            notes: String?,
+            completedOnDate: LocalDate?,
+            completedAtEpochMillis: Long?,
+            copyStepsFrom: StepTarget?,
+        ): Result<Unit> {
+            recordedTitles += title
+            return Result.success(Unit)
+        }
+
+        override suspend fun setTaskCompleted(id: TaskId, completed: Boolean, today: LocalDate): Result<Unit> = Result.success(Unit)
+
+        override suspend fun scheduleTaskForToday(id: TaskId, today: LocalDate): Result<Unit> = Result.success(Unit)
+
+        override suspend fun deleteTask(id: TaskId): Result<Unit> = Result.success(Unit)
+
+        override suspend fun upsertRoutine(
+            id: RoutineId?,
+            title: String,
+            cadence: RoutineCadence,
+            category: ResponsibilityCategory,
+            timeBlock: TimeBlock,
+            energyLevel: EnergyLevel,
+            notes: String?,
+        ): Result<Unit> = Result.success(Unit)
+
+        override suspend fun setRoutineCompletedToday(routineId: RoutineId, completed: Boolean, today: LocalDate): Result<Unit> =
+            Result.success(Unit)
+
+        override suspend fun deleteRoutine(id: RoutineId): Result<Unit> = Result.success(Unit)
     }
 }

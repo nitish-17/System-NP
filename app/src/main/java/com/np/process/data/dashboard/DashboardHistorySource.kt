@@ -160,10 +160,15 @@ internal class DashboardHistorySource(
         endEpoch: Long,
     ): Flow<Pair<DashboardHistoryData, Boolean>> =
         combine(
+            hobbiesDao.observeSections(),
             hobbiesDao.observePracticesInRange(startEpoch, endEpoch),
             hobbiesDao.observeHasPracticesBefore(startEpoch),
-        ) { practices, hasEarlier ->
-            DashboardHistoryData(hobbyPractices = practices.map { it.toDomain() }) to hasEarlier
+        ) { sections, practices, hasEarlier ->
+            val domainSections = sections.map { it.toDomain() }
+            DashboardHistoryData(
+                hobbySectionsById = domainSections.associateBy { it.id },
+                hobbyPractices = practices.map { it.toDomain() },
+            ) to hasEarlier
         }
 
     private fun observeResponsibilities(
@@ -263,6 +268,7 @@ internal class DashboardHistorySource(
                     eyesightSnapshots = me.first.eyesightSnapshots,
                     journalEntries = mind.first.journalEntries,
                     writingPieces = mind.first.writingPieces,
+                    hobbySectionsById = hobbies.first.hobbySectionsById,
                     hobbyPractices = hobbies.first.hobbyPractices,
                 ) to (food.second || movement.second || me.second || mind.second || hobbies.second)
             }

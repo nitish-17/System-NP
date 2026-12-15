@@ -40,6 +40,9 @@ interface StepsDao {
     @Insert
     suspend fun insert(entity: ItemStepEntity): Long
 
+    @Insert
+    suspend fun insertAll(entities: List<ItemStepEntity>)
+
     @Update
     suspend fun update(entity: ItemStepEntity): Int
 

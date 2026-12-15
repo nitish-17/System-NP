@@ -3,59 +3,41 @@ package com.np.process.data.hobbies
 import androidx.datastore.core.DataStore
 import androidx.datastore.preferences.core.Preferences
 import androidx.datastore.preferences.core.edit
+import androidx.datastore.preferences.core.emptyPreferences
 import com.np.process.data.ProcessPreferenceKeys
-import com.np.process.domain.hobbies.HobbyKind
+import com.np.process.domain.hobbies.HobbySection
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.catch
 import kotlinx.coroutines.flow.distinctUntilChanged
+import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.flow.map
 import java.io.IOException
-import java.time.DayOfWeek
 
 internal object HobbiesPreferences {
-    fun observeSchedules(dataStore: DataStore<Preferences>): Flow<Map<HobbyKind, Set<DayOfWeek>>> =
+    fun observeSeeded(dataStore: DataStore<Preferences>): Flow<Boolean> =
         dataStore.data
-            .map { prefs ->
-                mapOf(
-                    HobbyKind.MUSIC to parseDays(prefs[ProcessPreferenceKeys.HOBBY_MUSIC_DAYS], HobbyKind.MUSIC.defaultDays),
-                    HobbyKind.ART to parseDays(prefs[ProcessPreferenceKeys.HOBBY_ART_DAYS], HobbyKind.ART.defaultDays),
-                )
-            }.catch { throwable ->
-                if (throwable is IOException) {
-                    emit(HobbyKind.entries.associateWith { it.defaultDays })
-                } else {
-                    throw throwable
-                }
-            }.distinctUntilChanged()
+            .catch { throwable ->
+                if (throwable is IOException) emit(emptyPreferences()) else throw throwable
+            }.map { prefs -> prefs[ProcessPreferenceKeys.HOBBIES_SEEDED] == true }
+            .distinctUntilChanged()
 
-    suspend fun toggleDay(
-        dataStore: DataStore<Preferences>,
-        hobby: HobbyKind,
-        day: DayOfWeek,
-    ) {
-        val key = keyFor(hobby)
-        dataStore.edit { prefs ->
-            val current = parseDays(prefs[key], hobby.defaultDays)
-            val next = if (day in current) current - day else current + day
-            prefs[key] = next.joinToString(ProcessPreferenceKeys.HOBBY_DAYS_DELIMITER) { it.name }
-        }
+    suspend fun readSeededOnce(dataStore: DataStore<Preferences>): Boolean =
+        dataStore.data.first()[ProcessPreferenceKeys.HOBBIES_SEEDED] == true
+
+    suspend fun readLegacyMusicAndArtCsv(dataStore: DataStore<Preferences>): Pair<String, String> {
+        val prefs = dataStore.data.first()
+        val musicCsv =
+            prefs[ProcessPreferenceKeys.HOBBY_MUSIC_DAYS]
+                ?: formatScheduleDaysCsv(HobbySection.DEFAULT_MUSIC_DAYS)
+        val artCsv =
+            prefs[ProcessPreferenceKeys.HOBBY_ART_DAYS]
+                ?: formatScheduleDaysCsv(HobbySection.DEFAULT_ART_DAYS)
+        return musicCsv to artCsv
     }
 
-    private fun keyFor(hobby: HobbyKind): Preferences.Key<String> =
-        when (hobby) {
-            HobbyKind.MUSIC -> ProcessPreferenceKeys.HOBBY_MUSIC_DAYS
-            HobbyKind.ART -> ProcessPreferenceKeys.HOBBY_ART_DAYS
+    suspend fun markSeeded(dataStore: DataStore<Preferences>) {
+        dataStore.edit { prefs ->
+            prefs[ProcessPreferenceKeys.HOBBIES_SEEDED] = true
         }
-
-    private fun parseDays(
-        raw: String?,
-        defaultDays: Set<DayOfWeek>,
-    ): Set<DayOfWeek> {
-        if (raw == null) return defaultDays
-        if (raw.isBlank()) return emptySet()
-        return raw
-            .split(ProcessPreferenceKeys.HOBBY_DAYS_DELIMITER)
-            .mapNotNull { token -> runCatching { DayOfWeek.valueOf(token.trim()) }.getOrNull() }
-            .toSet()
     }
 }

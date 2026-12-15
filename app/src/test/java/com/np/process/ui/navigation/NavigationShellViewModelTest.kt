@@ -5,6 +5,8 @@ import com.np.process.domain.navigation.NavigationLoadState
 import com.np.process.domain.navigation.NavigationRepository
 import com.np.process.domain.navigation.ScreenId
 import com.np.process.domain.navigation.ScreenRegistry
+import com.np.process.domain.navigation.ScreenSection
+import com.np.process.domain.navigation.SectionId
 import com.np.process.domain.settings.SettingsLoadState
 import com.np.process.domain.settings.SettingsRepository
 import com.np.process.domain.settings.ThemeMode
@@ -170,6 +172,54 @@ class NavigationShellViewModelTest {
             viewModel.onEvent(ShellEvent.SetDrawerOpen(false))
             state = viewModel.uiState.value as ProcessUiState.Content
             assertFalse(state.isDrawerOpen)
+        }
+
+    @Test
+    fun dynamicHobbySections_updateVisibleSectionsAndFallbackOnDelete() =
+        runTest {
+            val oneHobby = listOf(ScreenSection(SectionId("hobby_1"), "Music"))
+            val stateSingle =
+                mapToProcessUiState(
+                    navState = NavigationLoadState.Loaded(com.np.process.domain.navigation.NavigationConfig(ScreenRegistry.defaultPinnedScreenIds)),
+                    settingsState = SettingsLoadState.Loaded(ThemeMode.LIGHT),
+                    local = EphemeralShellState(activeScreenId = ScreenRegistry.HOBBIES),
+                    dynamicHobbySections = oneHobby,
+                ) as ProcessUiState.Content
+            assertTrue(stateSingle.visibleSections.isEmpty())
+            assertNull(stateSingle.activeSectionId)
+
+            val threeHobbies =
+                listOf(
+                    ScreenSection(SectionId("hobby_1"), "Music"),
+                    ScreenSection(SectionId("hobby_2"), "Art"),
+                    ScreenSection(SectionId("hobby_3"), "Game"),
+                )
+            val stateSelected =
+                mapToProcessUiState(
+                    navState = NavigationLoadState.Loaded(com.np.process.domain.navigation.NavigationConfig(ScreenRegistry.defaultPinnedScreenIds)),
+                    settingsState = SettingsLoadState.Loaded(ThemeMode.LIGHT),
+                    local =
+                        EphemeralShellState(
+                            activeScreenId = ScreenRegistry.HOBBIES,
+                            activeSections = mapOf(ScreenRegistry.HOBBIES to SectionId("hobby_3")),
+                        ),
+                    dynamicHobbySections = threeHobbies,
+                ) as ProcessUiState.Content
+            assertEquals(listOf("Music", "Art", "Game"), stateSelected.visibleSections.map { it.title })
+            assertEquals(SectionId("hobby_3"), stateSelected.activeSectionId)
+
+            val afterDelete =
+                mapToProcessUiState(
+                    navState = NavigationLoadState.Loaded(com.np.process.domain.navigation.NavigationConfig(ScreenRegistry.defaultPinnedScreenIds)),
+                    settingsState = SettingsLoadState.Loaded(ThemeMode.LIGHT),
+                    local =
+                        EphemeralShellState(
+                            activeScreenId = ScreenRegistry.HOBBIES,
+                            activeSections = mapOf(ScreenRegistry.HOBBIES to SectionId("hobby_3")),
+                        ),
+                    dynamicHobbySections = threeHobbies.dropLast(1),
+                ) as ProcessUiState.Content
+            assertEquals(SectionId("hobby_1"), afterDelete.activeSectionId)
         }
 
     private fun createViewModel(

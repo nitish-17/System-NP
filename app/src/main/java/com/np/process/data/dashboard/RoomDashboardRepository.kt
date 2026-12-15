@@ -11,7 +11,6 @@ import com.np.process.data.food.toDomain
 import com.np.process.data.growth.GrowthDao
 import com.np.process.data.growth.toDomain
 import com.np.process.data.hobbies.HobbiesDao
-import com.np.process.data.hobbies.HobbiesPreferences
 import com.np.process.data.hobbies.toDomain
 import com.np.process.data.me.MeDao
 import com.np.process.data.me.toDomain
@@ -48,9 +47,10 @@ import com.np.process.domain.growth.StudySession
 import com.np.process.domain.growth.Venture
 import com.np.process.domain.growth.VentureId
 import com.np.process.domain.growth.VentureUpdate
-import com.np.process.domain.hobbies.HobbyKind
+import com.np.process.domain.hobbies.HobbyId
 import com.np.process.domain.hobbies.HobbyLesson
 import com.np.process.domain.hobbies.HobbyPracticeSession
+import com.np.process.domain.hobbies.HobbySection
 import com.np.process.domain.me.EyesightSnapshot
 import com.np.process.domain.me.MePolicies
 import com.np.process.domain.me.ProfileBaseline
@@ -159,16 +159,16 @@ class RoomDashboardRepository(
                 combine(
                     mindDao.observeJournalForDate(todayEpochDay),
                     mindDao.observeWritingForDate(todayEpochDay),
+                    hobbiesDao.observeSections(),
                     hobbiesDao.observePracticesForDate(todayEpochDay),
                     hobbiesDao.observePendingLessons(),
-                    HobbiesPreferences.observeSchedules(dataStore),
-                ) { journal, writing, practices, pendingLessons, schedules ->
+                ) { journal, writing, sectionEntities, practices, pendingLessons ->
                     MindAndHobbiesSnapshot(
                         journals = journal.map { it.toDomain() },
                         writings = writing.map { it.toDomain() },
+                        hobbySections = sectionEntities.map { it.toDomain() },
                         hobbyPractices = practices.map { it.toDomain() },
                         pendingHobbyLessons = pendingLessons.map { it.toDomain() },
-                        hobbySchedules = schedules,
                     )
                 }
 
@@ -301,6 +301,7 @@ class RoomDashboardRepository(
                         eyesightSnapshots = meAndFoodToday.eyesights,
                         journalEntries = mindHobbies.journals,
                         writingPieces = mindHobbies.writings,
+                        hobbySectionsById = mindHobbies.hobbySections.associateBy { it.id },
                         hobbyPractices = mindHobbies.hobbyPractices,
                         completedTasksToday = weeklyAndResp.completedTasksToday,
                         completedRoutinesToday = weeklyAndResp.completedRoutinesToday,
@@ -325,7 +326,7 @@ class RoomDashboardRepository(
                         todayMeals = meAndFoodToday.meals,
                         todayJournalCount = mindHobbies.journals.size,
                         hasWeightSnapshot = meAndFoodToday.hasWeightSnapshot,
-                        hobbySchedules = mindHobbies.hobbySchedules,
+                        hobbySections = mindHobbies.hobbySections,
                         todayHobbyPractices = mindHobbies.hobbyPractices,
                         pendingHobbyLessons = mindHobbies.pendingHobbyLessons,
                         remainingResponsibilitiesCount = weeklyAndResp.remainingResponsibilitiesCount,
@@ -393,9 +394,9 @@ class RoomDashboardRepository(
     private data class MindAndHobbiesSnapshot(
         val journals: List<JournalEntry>,
         val writings: List<WritingPiece>,
+        val hobbySections: List<HobbySection>,
         val hobbyPractices: List<HobbyPracticeSession>,
         val pendingHobbyLessons: List<HobbyLesson>,
-        val hobbySchedules: Map<HobbyKind, Set<DayOfWeek>>,
     )
 
     private data class WeeklyAndResponsibilitiesSnapshot(

@@ -20,6 +20,7 @@ data class AppBackupPayload(
     val journalEntries: List<BackupJournalEntry> = emptyList(),
     val personalPrinciples: List<BackupPersonalPrinciple> = emptyList(),
     val writingPieces: List<BackupWritingPiece> = emptyList(),
+    val hobbySections: List<BackupHobbySection> = emptyList(),
     val hobbyLessons: List<BackupHobbyLesson> = emptyList(),
     val hobbyPractices: List<BackupHobbyPractice> = emptyList(),
     val tasks: List<BackupTask> = emptyList(),
@@ -53,6 +54,7 @@ data class BackupPreferences(
     val dashboardPromoted: Boolean? = null,
     val scratchpadPromoted: Boolean? = null,
     val weeklyRunTarget: Int? = null,
+    val hobbiesSeeded: Boolean? = null,
     val musicScheduleDays: String? = null,
     val artScheduleDays: String? = null,
     val financesCurrencyCode: String? = null,
@@ -161,9 +163,19 @@ data class BackupWritingPiece(
 )
 
 @Serializable
+data class BackupHobbySection(
+    val id: Long,
+    val name: String,
+    val scheduleDaysCsv: String,
+    val sortOrder: Int,
+    val updatedAtEpochMillis: Long,
+)
+
+@Serializable
 data class BackupHobbyLesson(
     val id: Long,
-    val hobbyName: String,
+    val hobbyId: Long? = null,
+    val hobbyName: String = "",
     val title: String,
     val notes: String? = null,
     val isCompleted: Boolean,
@@ -175,7 +187,8 @@ data class BackupHobbyLesson(
 @Serializable
 data class BackupHobbyPractice(
     val id: Long,
-    val hobbyName: String,
+    val hobbyId: Long? = null,
+    val hobbyName: String = "",
     val dateEpochDay: Long,
     val durationMinutes: Int? = null,
     val lessonTitle: String? = null,

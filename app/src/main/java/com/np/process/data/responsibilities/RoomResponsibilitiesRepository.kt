@@ -3,6 +3,7 @@ package com.np.process.data.responsibilities
 import android.database.sqlite.SQLiteException
 import androidx.room.withTransaction
 import com.np.process.data.db.ProcessDatabase
+import com.np.process.data.steps.ItemStepEntity
 import com.np.process.data.steps.StepsDao
 import com.np.process.data.xp.RoomXpRepository
 import com.np.process.domain.responsibilities.EnergyLevel
@@ -14,6 +15,7 @@ import com.np.process.domain.responsibilities.RoutineCadence
 import com.np.process.domain.responsibilities.RoutineId
 import com.np.process.domain.responsibilities.TaskId
 import com.np.process.domain.responsibilities.TimeBlock
+import com.np.process.domain.steps.StepTarget
 import com.np.process.domain.steps.StepTargetType
 import com.np.process.domain.xp.XpActivityType
 import kotlinx.coroutines.CancellationException
@@ -97,6 +99,61 @@ class RoomResponsibilitiesRepository(
                         updatedAtEpochMillis = clock.millis(),
                     ),
                 )
+            }
+        }
+
+    override suspend fun createPromotedTask(
+        title: String,
+        dueDate: LocalDate?,
+        category: ResponsibilityCategory,
+        timeBlock: TimeBlock,
+        energyLevel: EnergyLevel,
+        notes: String?,
+        completedOnDate: LocalDate?,
+        completedAtEpochMillis: Long?,
+        copyStepsFrom: StepTarget?,
+    ): Result<Unit> =
+        runSafeWrite {
+            val isCompleted = completedOnDate != null
+            xpRepository.trackUpsert(
+                activity = XpActivityType.TASK_COMPLETION,
+                isCreate = isCompleted,
+            ) {
+                val now = clock.millis()
+                val newTaskId =
+                    dao.upsertTask(
+                        ResponsibilityTaskEntity(
+                            id = 0L,
+                            title = title,
+                            dueDateEpochDay = dueDate?.toEpochDay(),
+                            categoryName = category.name,
+                            timeBlockName = timeBlock.name,
+                            energyLevelName = energyLevel.name,
+                            notes = notes,
+                            completedDateEpochDay = completedOnDate?.toEpochDay(),
+                            completedAtEpochMillis = if (isCompleted) completedAtEpochMillis ?: now else null,
+                            updatedAtEpochMillis = now,
+                        ),
+                    )
+                if (copyStepsFrom != null && newTaskId > 0L) {
+                    val sourceSteps = stepsDao.getForTarget(copyStepsFrom.type.name, copyStepsFrom.targetId)
+                    if (sourceSteps.isNotEmpty()) {
+                        stepsDao.insertAll(
+                            sourceSteps.mapIndexed { index, step ->
+                                ItemStepEntity(
+                                    id = 0L,
+                                    targetTypeName = StepTargetType.RESPONSIBILITY_TASK.name,
+                                    targetId = newTaskId,
+                                    text = step.text,
+                                    sortOrder = index,
+                                    modeName = step.modeName,
+                                    isChecked = step.isChecked,
+                                    updatedAtEpochMillis = now,
+                                )
+                            },
+                        )
+                    }
+                }
             }
         }
 

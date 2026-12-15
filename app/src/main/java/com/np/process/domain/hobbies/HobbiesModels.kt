@@ -1,9 +1,11 @@
 package com.np.process.domain.hobbies
 
-import com.np.process.domain.navigation.ScreenRegistry
 import com.np.process.domain.navigation.SectionId
 import java.time.DayOfWeek
 import java.time.LocalDate
+
+@JvmInline
+value class HobbyId(val value: Long)
 
 @JvmInline
 value class HobbyLessonId(val value: Long)
@@ -15,33 +17,33 @@ value class HobbyPracticeId(val value: Long)
 value class PracticeMinutes(val value: Int)
 
 // State: state/hobbies.md#2-screen-placement--structure
-enum class HobbyKind(
-    val sectionId: SectionId,
-    val title: String,
-    val defaultDays: Set<DayOfWeek>,
+data class HobbySection(
+    val id: HobbyId,
+    val name: String,
+    val scheduleDays: Set<DayOfWeek>,
+    val sortOrder: Int,
+    val updatedAtEpochMillis: Long,
 ) {
-    MUSIC(
-        sectionId = ScreenRegistry.HOBBIES_SECTION_MUSIC,
-        title = "Music",
-        defaultDays = setOf(DayOfWeek.MONDAY, DayOfWeek.WEDNESDAY, DayOfWeek.FRIDAY),
-    ),
-    ART(
-        sectionId = ScreenRegistry.HOBBIES_SECTION_ART,
-        title = "Art",
-        defaultDays = setOf(DayOfWeek.TUESDAY, DayOfWeek.THURSDAY, DayOfWeek.SATURDAY),
-    ),
-    ;
+    val sectionId: SectionId
+        get() = sectionIdFor(id)
 
     companion object {
-        fun fromSectionId(sectionId: SectionId?): HobbyKind =
-            entries.firstOrNull { it.sectionId == sectionId } ?: MUSIC
+        const val DEFAULT_MUSIC_NAME = "Music"
+        const val DEFAULT_ART_NAME = "Art"
+
+        val DEFAULT_MUSIC_DAYS: Set<DayOfWeek> =
+            setOf(DayOfWeek.MONDAY, DayOfWeek.WEDNESDAY, DayOfWeek.FRIDAY)
+        val DEFAULT_ART_DAYS: Set<DayOfWeek> =
+            setOf(DayOfWeek.TUESDAY, DayOfWeek.THURSDAY, DayOfWeek.SATURDAY)
+
+        fun sectionIdFor(id: HobbyId): SectionId = SectionId("hobby_${id.value}")
     }
 }
 
 // State: state/hobbies.md#3-capabilities
 data class HobbyLesson(
     val id: HobbyLessonId,
-    val hobby: HobbyKind,
+    val hobbyId: HobbyId,
     val title: String,
     val notes: String?,
     val isCompleted: Boolean,
@@ -52,7 +54,7 @@ data class HobbyLesson(
 
 data class HobbyPracticeSession(
     val id: HobbyPracticeId,
-    val hobby: HobbyKind,
+    val hobbyId: HobbyId,
     val date: LocalDate,
     val durationMinutes: PracticeMinutes?,
     val lessonTitle: String?,
@@ -61,8 +63,7 @@ data class HobbyPracticeSession(
 )
 
 data class HobbiesSummary(
-    val schedules: Map<HobbyKind, Set<DayOfWeek>> =
-        HobbyKind.entries.associateWith { it.defaultDays },
+    val sections: List<HobbySection> = emptyList(),
     val lessons: List<HobbyLesson> = emptyList(),
     val practiceSessions: List<HobbyPracticeSession> = emptyList(),
 )

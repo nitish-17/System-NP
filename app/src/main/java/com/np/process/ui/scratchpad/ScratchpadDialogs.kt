@@ -1,6 +1,7 @@
 package com.np.process.ui.scratchpad
 
 import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
@@ -32,6 +33,13 @@ internal fun ScratchpadEditDialog(
             maxLines = 6,
             modifier = Modifier.fillMaxWidth(),
         )
+        OutlinedButton(
+            onClick = { onEvent(ScratchpadEvent.OpenLogDestinationPicker) },
+            enabled = !editor.isSaving,
+            modifier = Modifier.fillMaxWidth(),
+        ) {
+            Text("Log to…")
+        }
     }
 }
 

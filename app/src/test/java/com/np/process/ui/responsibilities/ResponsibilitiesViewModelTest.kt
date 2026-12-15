@@ -196,6 +196,36 @@ private class FakeResponsibilitiesRepository : ResponsibilitiesRepository {
         return Result.success(Unit)
     }
 
+    override suspend fun createPromotedTask(
+        title: String,
+        dueDate: LocalDate?,
+        category: ResponsibilityCategory,
+        timeBlock: TimeBlock,
+        energyLevel: EnergyLevel,
+        notes: String?,
+        completedOnDate: LocalDate?,
+        completedAtEpochMillis: Long?,
+        copyStepsFrom: com.np.process.domain.steps.StepTarget?,
+    ): Result<Unit> {
+        if (failWrites) return Result.failure(IOException("disk error"))
+        val current = summary.value.tasks.toMutableList()
+        current +=
+            ResponsibilityTask(
+                id = TaskId(nextTaskId++),
+                title = title,
+                dueDate = dueDate,
+                category = category,
+                timeBlock = timeBlock,
+                energyLevel = energyLevel,
+                notes = notes,
+                completedOnDate = completedOnDate,
+                completedAtEpochMillis = completedAtEpochMillis,
+                updatedAtEpochMillis = 1_000L + nextTaskId,
+            )
+        summary.value = summary.value.copy(tasks = current)
+        return Result.success(Unit)
+    }
+
     override suspend fun setTaskCompleted(
         id: TaskId,
         completed: Boolean,

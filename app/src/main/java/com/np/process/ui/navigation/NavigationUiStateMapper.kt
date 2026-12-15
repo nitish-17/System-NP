@@ -2,8 +2,10 @@ package com.np.process.ui.navigation
 
 import com.np.process.domain.navigation.NavigationLoadState
 import com.np.process.domain.navigation.NavigationShellPolicy
+import com.np.process.domain.navigation.ScreenDescriptor
 import com.np.process.domain.navigation.ScreenId
 import com.np.process.domain.navigation.ScreenRegistry
+import com.np.process.domain.navigation.ScreenSection
 import com.np.process.domain.navigation.SectionId
 import com.np.process.domain.settings.SettingsLoadState
 import com.np.process.domain.settings.ThemeMode
@@ -23,6 +25,7 @@ internal fun mapToProcessUiState(
     navState: NavigationLoadState,
     settingsState: SettingsLoadState,
     local: EphemeralShellState,
+    dynamicHobbySections: List<ScreenSection>? = null,
 ): ProcessUiState {
     val (pinnedIds, navError) =
         when (navState) {
@@ -35,16 +38,24 @@ internal fun mapToProcessUiState(
             is SettingsLoadState.Error -> local.fallbackThemeMode to settingsState.message
         }
 
+    val withDynamicSections: (ScreenDescriptor) -> ScreenDescriptor = { descriptor ->
+        if (descriptor.id == ScreenRegistry.HOBBIES && dynamicHobbySections != null) {
+            descriptor.copy(sections = dynamicHobbySections)
+        } else {
+            descriptor
+        }
+    }
+
     val normalizedPinnedIds = NavigationShellPolicy.normalizePinnedScreenIds(pinnedIds)
-    val pinnedScreens = normalizedPinnedIds.mapNotNull(ScreenRegistry::findById)
+    val pinnedScreens = normalizedPinnedIds.mapNotNull(ScreenRegistry::findById).map(withDynamicSections)
     val pinnedSet = normalizedPinnedIds.toSet()
-    val rareScreens = ScreenRegistry.allScreens.filter { it.id !in pinnedSet }
+    val rareScreens = ScreenRegistry.allScreens.filter { it.id !in pinnedSet }.map(withDynamicSections)
 
     val resolvedActiveId =
         local.activeScreenId?.takeIf(ScreenRegistry::contains)
             ?: normalizedPinnedIds.first()
     val activeScreen =
-        ScreenRegistry.findById(resolvedActiveId)
+        ScreenRegistry.findById(resolvedActiveId)?.let(withDynamicSections)
             ?: return ProcessUiState.Error("No valid screen available.")
 
     val visibleSections = NavigationShellPolicy.visibleSectionsFor(activeScreen)

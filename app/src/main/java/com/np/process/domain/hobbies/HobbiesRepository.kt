@@ -19,14 +19,23 @@ interface HobbiesRepository {
 
     fun retryLoad()
 
+    suspend fun createHobbySection(name: String): Result<HobbyId>
+
+    suspend fun renameHobbySection(
+        id: HobbyId,
+        name: String,
+    ): Result<Unit>
+
+    suspend fun deleteHobbySection(id: HobbyId): Result<Unit>
+
     suspend fun togglePracticeDay(
-        hobby: HobbyKind,
+        hobbyId: HobbyId,
         day: DayOfWeek,
     ): Result<Unit>
 
     suspend fun upsertLesson(
         id: HobbyLessonId?,
-        hobby: HobbyKind,
+        hobbyId: HobbyId,
         title: String,
         notes: String?,
     ): Result<Unit>
@@ -34,12 +43,12 @@ interface HobbiesRepository {
     suspend fun deleteLesson(id: HobbyLessonId): Result<Unit>
 
     suspend fun moveLessonUp(
-        hobby: HobbyKind,
+        hobbyId: HobbyId,
         id: HobbyLessonId,
     ): Result<Unit>
 
     suspend fun moveLessonDown(
-        hobby: HobbyKind,
+        hobbyId: HobbyId,
         id: HobbyLessonId,
     ): Result<Unit>
 
@@ -52,7 +61,7 @@ interface HobbiesRepository {
 
     suspend fun upsertPracticeSession(
         id: HobbyPracticeId?,
-        hobby: HobbyKind,
+        hobbyId: HobbyId,
         date: LocalDate,
         durationMinutes: PracticeMinutes?,
         lessonTitle: String?,

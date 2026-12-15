@@ -12,6 +12,7 @@ import com.np.process.data.growth.VentureEntity
 import com.np.process.data.growth.VentureUpdateEntity
 import com.np.process.data.hobbies.HobbyLessonEntity
 import com.np.process.data.hobbies.HobbyPracticeEntity
+import com.np.process.data.hobbies.HobbySectionEntity
 import com.np.process.data.me.EyesightSnapshotEntity
 import com.np.process.data.me.ProfileBaselineEntity
 import com.np.process.data.me.WeightSnapshotEntity
@@ -37,6 +38,7 @@ import com.np.process.domain.backup.BackupEyesightSnapshot
 import com.np.process.domain.backup.BackupFinancialAccount
 import com.np.process.domain.backup.BackupHobbyLesson
 import com.np.process.domain.backup.BackupHobbyPractice
+import com.np.process.domain.backup.BackupHobbySection
 import com.np.process.domain.backup.BackupItemStep
 import com.np.process.domain.backup.BackupJournalEntry
 import com.np.process.domain.backup.BackupLearningTopic
@@ -124,17 +126,42 @@ internal fun WritingPieceEntity.toBackup() = BackupWritingPiece(id, dateEpochDay
 
 internal fun BackupWritingPiece.toEntity() = WritingPieceEntity(id, dateEpochDay, title, body, updatedAtEpochMillis)
 
-internal fun HobbyLessonEntity.toBackup() =
-    BackupHobbyLesson(id, hobbyName, title, notes, isCompleted, sortOrder, completedAtEpochMillis, updatedAtEpochMillis)
+internal fun HobbySectionEntity.toBackup() =
+    BackupHobbySection(id, name, scheduleDaysCsv, sortOrder, updatedAtEpochMillis)
 
-internal fun BackupHobbyLesson.toEntity() =
-    HobbyLessonEntity(id, hobbyName, title, notes, isCompleted, sortOrder, completedAtEpochMillis, updatedAtEpochMillis)
+internal fun BackupHobbySection.toEntity() =
+    HobbySectionEntity(id, name, scheduleDaysCsv, sortOrder, updatedAtEpochMillis)
+
+internal fun HobbyLessonEntity.toBackup() =
+    BackupHobbyLesson(
+        id = id,
+        hobbyId = hobbyId,
+        hobbyName = "",
+        title = title,
+        notes = notes,
+        isCompleted = isCompleted,
+        sortOrder = sortOrder,
+        completedAtEpochMillis = completedAtEpochMillis,
+        updatedAtEpochMillis = updatedAtEpochMillis,
+    )
+
+internal fun BackupHobbyLesson.toEntity(resolvedHobbyId: Long) =
+    HobbyLessonEntity(id, resolvedHobbyId, title, notes, isCompleted, sortOrder, completedAtEpochMillis, updatedAtEpochMillis)
 
 internal fun HobbyPracticeEntity.toBackup() =
-    BackupHobbyPractice(id, hobbyName, dateEpochDay, durationMinutes, lessonTitle, notes, updatedAtEpochMillis)
+    BackupHobbyPractice(
+        id = id,
+        hobbyId = hobbyId,
+        hobbyName = "",
+        dateEpochDay = dateEpochDay,
+        durationMinutes = durationMinutes,
+        lessonTitle = lessonTitle,
+        notes = notes,
+        updatedAtEpochMillis = updatedAtEpochMillis,
+    )
 
-internal fun BackupHobbyPractice.toEntity() =
-    HobbyPracticeEntity(id, hobbyName, dateEpochDay, durationMinutes, lessonTitle, notes, updatedAtEpochMillis)
+internal fun BackupHobbyPractice.toEntity(resolvedHobbyId: Long) =
+    HobbyPracticeEntity(id, resolvedHobbyId, dateEpochDay, durationMinutes, lessonTitle, notes, updatedAtEpochMillis)
 
 internal fun ResponsibilityTaskEntity.toBackup() =
     BackupTask(

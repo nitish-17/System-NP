@@ -13,7 +13,9 @@ import com.np.process.domain.growth.StudySession
 import com.np.process.domain.growth.Venture
 import com.np.process.domain.growth.VentureId
 import com.np.process.domain.growth.VentureUpdate
+import com.np.process.domain.hobbies.HobbyId
 import com.np.process.domain.hobbies.HobbyPracticeSession
+import com.np.process.domain.hobbies.HobbySection
 import com.np.process.domain.me.EyesightSnapshot
 import com.np.process.domain.me.LifeProgress
 import com.np.process.domain.me.WeightSnapshot
@@ -99,6 +101,7 @@ data class DashboardHistoryData(
     val eyesightSnapshots: List<EyesightSnapshot> = emptyList(),
     val journalEntries: List<JournalEntry> = emptyList(),
     val writingPieces: List<WritingPiece> = emptyList(),
+    val hobbySectionsById: Map<HobbyId, HobbySection> = emptyMap(),
     val hobbyPractices: List<HobbyPracticeSession> = emptyList(),
     val completedTasks: List<ResponsibilityTask> = emptyList(),
     val routinesById: Map<com.np.process.domain.responsibilities.RoutineId, ResponsibilityRoutine> = emptyMap(),

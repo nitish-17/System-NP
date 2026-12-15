@@ -13,9 +13,9 @@ import androidx.compose.runtime.Composable
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.unit.dp
-import com.np.process.domain.hobbies.HobbyKind
 import com.np.process.domain.hobbies.HobbyLesson
 import com.np.process.domain.hobbies.HobbyPracticeSession
+import com.np.process.domain.hobbies.HobbySection
 import com.np.process.ui.common.ProcessChevron
 import com.np.process.ui.common.ProcessEmptyState
 import com.np.process.ui.common.ProcessGroupedCard
@@ -30,7 +30,7 @@ import java.time.LocalDate
 
 @Composable
 internal fun LessonQueueCard(
-    hobby: HobbyKind,
+    hobby: HobbySection,
     pendingQueue: List<HobbyLesson>,
     completedLessons: List<HobbyLesson>,
     completedExpanded: Boolean,
@@ -49,7 +49,7 @@ internal fun LessonQueueCard(
             if (pendingQueue.isEmpty()) {
                 ProcessEmptyState(
                     title = "Queue is empty",
-                    description = "Add lessons to build your ${hobby.title.lowercase()} practice sequence.",
+                    description = "Add lessons to build your ${hobby.name.lowercase()} practice sequence.",
                     insideCard = false,
                 )
             } else {
@@ -59,8 +59,8 @@ internal fun LessonQueueCard(
                         lesson = lesson,
                         canMoveUp = idx > 0,
                         canMoveDown = idx < pendingQueue.lastIndex,
-                        onMoveUp = { onEvent(HobbiesEvent.MoveLessonUp(hobby, lesson.id)) },
-                        onMoveDown = { onEvent(HobbiesEvent.MoveLessonDown(hobby, lesson.id)) },
+                        onMoveUp = { onEvent(HobbiesEvent.MoveLessonUp(hobby.id, lesson.id)) },
+                        onMoveDown = { onEvent(HobbiesEvent.MoveLessonDown(hobby.id, lesson.id)) },
                         onEdit = { onEvent(HobbiesEvent.OpenLessonEditor(hobby, lesson)) },
                     )
                 }
@@ -152,7 +152,7 @@ private fun PendingLessonRow(
 
 @Composable
 internal fun PracticeLogCard(
-    hobby: HobbyKind,
+    hobby: HobbySection,
     sessions: List<HobbyPracticeSession>,
     today: LocalDate,
     onEvent: (HobbiesEvent) -> Unit,
@@ -168,13 +168,13 @@ internal fun PracticeLogCard(
             if (sessions.isEmpty()) {
                 ProcessEmptyState(
                     title = "No practice logged yet",
-                    description = "Log your first ${hobby.title.lowercase()} session to track consistency.",
+                    description = "Log your first ${hobby.name.lowercase()} session to track consistency.",
                     insideCard = false,
                 )
             } else {
                 sessions.forEachIndexed { idx, session ->
                     if (idx > 0) ProcessInsetDivider()
-                    val title = session.lessonTitle ?: "${hobby.title} practice"
+                    val title = session.lessonTitle ?: "${hobby.name} practice"
                     ProcessListRow(
                         title = title,
                         subtitle = session.notes,

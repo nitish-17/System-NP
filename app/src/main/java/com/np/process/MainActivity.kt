@@ -42,6 +42,7 @@ class MainActivity : ComponentActivity() {
             navigationRepository = container.navigationRepository,
             settingsRepository = container.settingsRepository,
             xpRepository = container.xpRepository,
+            hobbiesRepository = container.hobbiesRepository,
         )
     }
 
@@ -92,6 +93,8 @@ class MainActivity : ComponentActivity() {
         ScratchpadViewModel.Factory(
             repository = container.scratchpadRepository,
             stepsRepository = container.stepsRepository,
+            responsibilitiesRepository = container.responsibilitiesRepository,
+            timeProvider = container.timeProvider,
         )
     }
 
@@ -99,6 +102,8 @@ class MainActivity : ComponentActivity() {
         val container = (application as ProcessApplication).container
         StepsOverlayViewModel.Factory(
             repository = container.stepsRepository,
+            responsibilitiesRepository = container.responsibilitiesRepository,
+            timeProvider = container.timeProvider,
         )
     }
 

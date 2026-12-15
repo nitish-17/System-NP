@@ -39,6 +39,13 @@ object BackupJsonCodec {
         if (payload.routineCompletions.any { it.routineId !in routineIds }) {
             return Result.failure(IllegalArgumentException("Backup contains invalid routine completion references."))
         }
+        val hobbyIds = payload.hobbySections.map { it.id }.toHashSet()
+        if (hobbyIds.isNotEmpty() &&
+            (payload.hobbyLessons.any { it.hobbyId != null && it.hobbyId !in hobbyIds } ||
+                payload.hobbyPractices.any { it.hobbyId != null && it.hobbyId !in hobbyIds })
+        ) {
+            return Result.failure(IllegalArgumentException("Backup contains invalid hobby references."))
+        }
         val accountIds = payload.financialAccounts.map { it.id }.toHashSet()
         if (payload.balanceSnapshots.any { it.accountId !in accountIds }) {
             return Result.failure(IllegalArgumentException("Backup contains invalid balance snapshot references."))

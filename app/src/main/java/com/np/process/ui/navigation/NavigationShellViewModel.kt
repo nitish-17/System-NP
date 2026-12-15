@@ -3,20 +3,26 @@ package com.np.process.ui.navigation
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.ViewModelProvider
 import androidx.lifecycle.viewModelScope
+import com.np.process.domain.hobbies.HobbiesLoadState
+import com.np.process.domain.hobbies.HobbiesRepository
 import com.np.process.domain.navigation.BackAction
 import com.np.process.domain.navigation.NavigationRepository
 import com.np.process.domain.navigation.NavigationShellPolicy
 import com.np.process.domain.navigation.ScreenId
 import com.np.process.domain.navigation.ScreenRegistry
+import com.np.process.domain.navigation.ScreenSection
 import com.np.process.domain.settings.SettingsRepository
 import com.np.process.domain.settings.ThemeMode
 import com.np.process.domain.xp.XpRepository
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.delay
+import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.SharingStarted
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.combine
+import kotlinx.coroutines.flow.flowOf
+import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.flow.stateIn
 import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.launch
@@ -26,6 +32,7 @@ class NavigationShellViewModel(
     private val navigationRepository: NavigationRepository,
     private val settingsRepository: SettingsRepository,
     private val xpRepository: XpRepository,
+    hobbiesRepository: HobbiesRepository? = null,
 ) : ViewModel() {
     private val ephemeralState = MutableStateFlow(EphemeralShellState())
     private var xpDismissJob: Job? = null
@@ -48,13 +55,29 @@ class NavigationShellViewModel(
         }
     }
 
+    private val hobbySectionsFlow: Flow<List<ScreenSection>?> =
+        hobbiesRepository?.hobbiesState?.map { state ->
+            when (state) {
+                is HobbiesLoadState.Loaded ->
+                    state.summary.sections.map { section -> ScreenSection(section.sectionId, section.name) }
+                HobbiesLoadState.Loading, is HobbiesLoadState.Error -> null
+            }
+        } ?: flowOf(null)
+
     val uiState: StateFlow<ProcessUiState> =
         combine(
             navigationRepository.navigationConfigState,
             settingsRepository.themeModeState,
+            hobbySectionsFlow,
             ephemeralState,
-            ::mapToProcessUiState,
-        ).stateIn(
+        ) { navState, settingsState, hobbySections, local ->
+            mapToProcessUiState(
+                navState = navState,
+                settingsState = settingsState,
+                local = local,
+                dynamicHobbySections = hobbySections,
+            )
+        }.stateIn(
             scope = viewModelScope,
             started = SharingStarted.WhileSubscribed(5_000),
             initialValue = ProcessUiState.Loading,
@@ -225,6 +248,7 @@ class NavigationShellViewModel(
         private val navigationRepository: NavigationRepository,
         private val settingsRepository: SettingsRepository,
         private val xpRepository: XpRepository,
+        private val hobbiesRepository: HobbiesRepository? = null,
     ) : ViewModelProvider.Factory {
         @Suppress("UNCHECKED_CAST")
         override fun <T : ViewModel> create(modelClass: Class<T>): T =
@@ -232,6 +256,7 @@ class NavigationShellViewModel(
                 navigationRepository = navigationRepository,
                 settingsRepository = settingsRepository,
                 xpRepository = xpRepository,
+                hobbiesRepository = hobbiesRepository,
             ) as T
     }
 

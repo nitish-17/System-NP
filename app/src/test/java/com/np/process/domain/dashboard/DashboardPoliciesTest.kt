@@ -14,11 +14,12 @@ import com.np.process.domain.growth.GrowthCueRecommendation
 import com.np.process.domain.growth.GrowthMinutes
 import com.np.process.domain.growth.StudySession
 import com.np.process.domain.growth.StudySessionId
-import com.np.process.domain.hobbies.HobbyKind
+import com.np.process.domain.hobbies.HobbyId
 import com.np.process.domain.hobbies.HobbyLesson
 import com.np.process.domain.hobbies.HobbyLessonId
 import com.np.process.domain.hobbies.HobbyPracticeId
 import com.np.process.domain.hobbies.HobbyPracticeSession
+import com.np.process.domain.hobbies.HobbySection
 import com.np.process.domain.hobbies.PracticeMinutes
 import com.np.process.domain.me.WeightKg
 import com.np.process.domain.me.WeightSnapshot
@@ -124,11 +125,15 @@ class DashboardPoliciesTest {
                             updatedAtEpochMillis = runMillis + 2_000L,
                         ),
                     ),
+                hobbySectionsById =
+                    mapOf(
+                        HobbyId(1) to HobbySection(HobbyId(1), "Music", HobbySection.DEFAULT_MUSIC_DAYS, 0, 1L),
+                    ),
                 hobbyPractices =
                     listOf(
                         HobbyPracticeSession(
                             id = HobbyPracticeId(1),
-                            hobby = HobbyKind.MUSIC,
+                            hobbyId = HobbyId(1),
                             date = today,
                             durationMinutes = PracticeMinutes(30),
                             lessonTitle = "Scales",
@@ -204,6 +209,8 @@ class DashboardPoliciesTest {
 
     @Test
     fun buildUpNextCues_reflectsActiveDomainProgressAndClearsWhenComplete() {
+        val musicSection = HobbySection(HobbyId(1), "Music", HobbySection.DEFAULT_MUSIC_DAYS, 0, 1L)
+        val artSection = HobbySection(HobbyId(2), "Art", HobbySection.DEFAULT_ART_DAYS, 1, 1L)
         val cuesMissingAll =
             DashboardPolicies.buildUpNextCues(
                 today = today,
@@ -213,11 +220,11 @@ class DashboardPoliciesTest {
                 todayMeals = emptyList(),
                 todayJournalCount = 0,
                 hasWeightSnapshot = false,
-                hobbySchedules = HobbyKind.entries.associateWith { it.defaultDays },
+                hobbySections = listOf(musicSection, artSection),
                 todayHobbyPractices = emptyList(),
                 pendingHobbyLessons =
                     listOf(
-                        HobbyLesson(HobbyLessonId(1), HobbyKind.ART, "Perspective", null, false, 0, null, 1L),
+                        HobbyLesson(HobbyLessonId(1), artSection.id, "Perspective", null, false, 0, null, 1L),
                     ),
                 remainingResponsibilitiesCount = 2,
                 dueSoonUnpaidBillsCount = 1,
@@ -250,7 +257,40 @@ class DashboardPoliciesTest {
         val peopleCue = cuesMissingAll.first { it.targetScreenId == ScreenRegistry.PEOPLE }
         assertEquals(ScreenRegistry.PEOPLE_SECTION_OCCASIONS, peopleCue.targetSectionId)
         val hobbyCue = cuesMissingAll.first { it.targetScreenId == ScreenRegistry.HOBBIES }
-        assertEquals(ScreenRegistry.HOBBIES_SECTION_ART, hobbyCue.targetSectionId)
+        assertEquals(artSection.sectionId, hobbyCue.targetSectionId)
+        assertEquals("Art · Next: Perspective", hobbyCue.subtitle)
+
+        val tuesdayGame =
+            HobbySection(
+                id = HobbyId(3),
+                name = "Game",
+                scheduleDays = setOf(today.dayOfWeek),
+                sortOrder = 2,
+                updatedAtEpochMillis = 1L,
+            )
+        val combinedCue =
+            DashboardPolicies.buildUpNextCues(
+                today = today,
+                weeklyZone2Progress = WeeklyZone2Progress(3, 3, today, today.plusDays(6)),
+                todayRunsCount = 1,
+                todayMeals =
+                    listOf(
+                        MealEntry(
+                            id = MealEntryId(1),
+                            date = today,
+                            slot = MealSlot.BREAKFAST,
+                            foodText = "Oats",
+                            portionNote = null,
+                            time = LocalTime.of(8, 30),
+                            createdAtEpochMillis = 1L,
+                        ),
+                    ),
+                todayJournalCount = 1,
+                hasWeightSnapshot = true,
+                hobbySections = listOf(musicSection, artSection, tuesdayGame),
+            ).single { it.targetScreenId == ScreenRegistry.HOBBIES }
+        assertEquals("Due today: Art, Game", combinedCue.subtitle)
+        assertEquals(artSection.sectionId, combinedCue.targetSectionId)
 
         val cuesAllDone =
             DashboardPolicies.buildUpNextCues(
@@ -272,12 +312,12 @@ class DashboardPoliciesTest {
                     ),
                 todayJournalCount = 1,
                 hasWeightSnapshot = true,
-                hobbySchedules = HobbyKind.entries.associateWith { it.defaultDays },
+                hobbySections = listOf(musicSection, artSection),
                 todayHobbyPractices =
                     listOf(
                         HobbyPracticeSession(
                             id = HobbyPracticeId(2),
-                            hobby = HobbyKind.ART,
+                            hobbyId = artSection.id,
                             date = today,
                             durationMinutes = null,
                             lessonTitle = "Perspective",

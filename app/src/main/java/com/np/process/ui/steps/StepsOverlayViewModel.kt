@@ -3,12 +3,18 @@ package com.np.process.ui.steps
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.ViewModelProvider
 import androidx.lifecycle.viewModelScope
+import com.np.process.domain.TimeProvider
+import com.np.process.domain.responsibilities.ResponsibilitiesPolicies
+import com.np.process.domain.responsibilities.ResponsibilitiesRepository
+import com.np.process.domain.responsibilities.TaskValidationResult
 import com.np.process.domain.steps.ItemStepId
 import com.np.process.domain.steps.ItemStepValidationResult
 import com.np.process.domain.steps.StepTarget
-import com.np.process.domain.steps.StepsLoadState
 import com.np.process.domain.steps.StepsPolicies
 import com.np.process.domain.steps.StepsRepository
+import com.np.process.ui.responsibilities.TaskPromotionDialogState
+import com.np.process.ui.responsibilities.buildPromotionTaskForm
+import com.np.process.ui.responsibilities.submitPromotedTask
 import kotlinx.coroutines.ExperimentalCoroutinesApi
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.SharingStarted
@@ -19,6 +25,7 @@ import kotlinx.coroutines.flow.flowOf
 import kotlinx.coroutines.flow.stateIn
 import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.launch
+import java.time.Clock
 
 private data class ActiveStepsRequest(
     val target: StepTarget,
@@ -30,6 +37,7 @@ private data class StepsEphemeralState(
     val isInserting: Boolean = false,
     val inlineErrorMessage: String? = null,
     val editingStep: StepEditorState? = null,
+    val promotionDialog: TaskPromotionDialogState? = null,
     val clearDialog: StepClearConfirmationState? = null,
 )
 
@@ -37,6 +45,8 @@ private data class StepsEphemeralState(
 @OptIn(ExperimentalCoroutinesApi::class)
 class StepsOverlayViewModel(
     private val repository: StepsRepository,
+    private val responsibilitiesRepository: ResponsibilitiesRepository? = null,
+    private val timeProvider: TimeProvider = TimeProvider(Clock.systemDefaultZone()),
 ) : ViewModel() {
     private val activeRequest = MutableStateFlow<ActiveStepsRequest?>(null)
     private val ephemeralState = MutableStateFlow(StepsEphemeralState())
@@ -59,6 +69,7 @@ class StepsOverlayViewModel(
                             isInserting = ephemeral.isInserting,
                             inlineErrorMessage = ephemeral.inlineErrorMessage,
                             editingStep = ephemeral.editingStep,
+                            promotionDialog = ephemeral.promotionDialog,
                             clearDialog = ephemeral.clearDialog,
                         )
                     }
@@ -116,6 +127,23 @@ class StepsOverlayViewModel(
                     if (editor != null && editor.isSaving) it else it.copy(editingStep = null)
                 }
             is StepsOverlayEvent.DeleteStep -> deleteStep(event.id)
+            StepsOverlayEvent.OpenLogDestinationPicker -> openLogDestinationPicker()
+            is StepsOverlayEvent.SelectLogDestination -> {
+                val picker = ephemeralState.value.promotionDialog as? TaskPromotionDialogState.DestinationPicker ?: return
+                val form = buildPromotionTaskForm(picker, event.destination, timeProvider)
+                ephemeralState.update { it.copy(promotionDialog = form) }
+            }
+            is StepsOverlayEvent.UpdatePromotionForm ->
+                ephemeralState.update { state ->
+                    val current = state.promotionDialog as? TaskPromotionDialogState.TaskForm ?: return@update state
+                    state.copy(promotionDialog = event.transform(current))
+                }
+            StepsOverlayEvent.SavePromotionTask -> savePromotionTask()
+            StepsOverlayEvent.ClosePromotionDialog ->
+                ephemeralState.update { state ->
+                    val form = state.promotionDialog as? TaskPromotionDialogState.TaskForm
+                    if (form != null && form.isSaving) state else state.copy(promotionDialog = null)
+                }
             StepsOverlayEvent.OpenClearDialog ->
                 ephemeralState.update {
                     it.copy(clearDialog = StepClearConfirmationState(), inlineErrorMessage = null)
@@ -137,6 +165,61 @@ class StepsOverlayViewModel(
                     val dialog = it.clearDialog
                     if (dialog != null && dialog.isClearing) it else it.copy(clearDialog = null)
                 }
+        }
+    }
+
+    private fun openLogDestinationPicker() {
+        val request = activeRequest.value ?: return
+        val editor = ephemeralState.value.editingStep ?: return
+        if (editor.isSaving) return
+        ephemeralState.update {
+            it.copy(
+                editingStep = null,
+                promotionDialog =
+                    TaskPromotionDialogState.DestinationPicker(
+                        text = editor.textInput,
+                        parentTitle = request.title,
+                    ),
+            )
+        }
+    }
+
+    private fun savePromotionTask() {
+        val repo = responsibilitiesRepository ?: return
+        val form = ephemeralState.value.promotionDialog as? TaskPromotionDialogState.TaskForm ?: return
+        if (form.isSaving) return
+        val validation =
+            ResponsibilitiesPolicies.validateTaskInput(
+                titleInput = form.titleInput,
+                dueDate = form.date,
+                category = form.category,
+                timeBlock = form.timeBlock,
+                energyLevel = form.energyLevel,
+                notesInput = form.notesInput,
+            )
+        if (validation is TaskValidationResult.Invalid) {
+            ephemeralState.update {
+                it.copy(promotionDialog = form.copy(titleError = validation.titleError))
+            }
+            return
+        }
+        ephemeralState.update { it.copy(promotionDialog = form.copy(isSaving = true, saveError = null)) }
+        viewModelScope.launch {
+            val result = submitPromotedTask(repo, timeProvider, form)
+            ephemeralState.update { state ->
+                if (result.isSuccess) {
+                    state.copy(promotionDialog = null)
+                } else {
+                    val current = state.promotionDialog as? TaskPromotionDialogState.TaskForm
+                    state.copy(
+                        promotionDialog =
+                            current?.copy(
+                                isSaving = false,
+                                saveError = result.exceptionOrNull()?.message ?: "Failed to log task. Try again.",
+                            ),
+                    )
+                }
+            }
         }
     }
 
@@ -236,9 +319,15 @@ class StepsOverlayViewModel(
 
     class Factory(
         private val repository: StepsRepository,
+        private val responsibilitiesRepository: ResponsibilitiesRepository,
+        private val timeProvider: TimeProvider,
     ) : ViewModelProvider.Factory {
         @Suppress("UNCHECKED_CAST")
         override fun <T : ViewModel> create(modelClass: Class<T>): T =
-            StepsOverlayViewModel(repository = repository) as T
+            StepsOverlayViewModel(
+                repository = repository,
+                responsibilitiesRepository = responsibilitiesRepository,
+                timeProvider = timeProvider,
+            ) as T
     }
 }

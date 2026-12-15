@@ -109,6 +109,8 @@ internal fun ScreenDestinationContent(
                 uiState = hobbiesState,
                 activeSectionId = state.activeSectionId,
                 onEvent = features.hobbies::onEvent,
+                effects = features.hobbies.effects,
+                onSelectSection = { sectionId -> onEvent(ShellEvent.SelectSection(sectionId)) },
             )
         }
         ScreenRegistry.FINANCES -> {

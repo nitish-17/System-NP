@@ -17,9 +17,10 @@ import com.np.process.domain.growth.Venture
 import com.np.process.domain.growth.VentureId
 import com.np.process.domain.growth.VentureUpdate
 import com.np.process.domain.hobbies.HobbiesPolicies
-import com.np.process.domain.hobbies.HobbyKind
+import com.np.process.domain.hobbies.HobbyId
 import com.np.process.domain.hobbies.HobbyLesson
 import com.np.process.domain.hobbies.HobbyPracticeSession
+import com.np.process.domain.hobbies.HobbySection
 import com.np.process.domain.me.EyesightSnapshot
 import com.np.process.domain.me.WeightSnapshot
 import com.np.process.domain.mind.JournalEntry
@@ -37,7 +38,6 @@ import com.np.process.domain.responsibilities.ResponsibilityRoutine
 import com.np.process.domain.responsibilities.ResponsibilityTask
 import com.np.process.domain.responsibilities.RoutineCompletion
 import com.np.process.domain.xp.XpActivityType
-import java.time.DayOfWeek
 import java.time.LocalDate
 import java.time.LocalTime
 import java.time.ZoneId
@@ -56,6 +56,7 @@ object DashboardPolicies {
         eyesightSnapshots: List<EyesightSnapshot>,
         journalEntries: List<JournalEntry> = emptyList(),
         writingPieces: List<WritingPiece> = emptyList(),
+        hobbySectionsById: Map<HobbyId, HobbySection> = emptyMap(),
         hobbyPractices: List<HobbyPracticeSession> = emptyList(),
         completedTasksToday: List<ResponsibilityTask> = emptyList(),
         completedRoutinesToday: List<Pair<ResponsibilityRoutine, RoutineCompletion>> = emptyList(),
@@ -188,18 +189,21 @@ object DashboardPolicies {
                 )
             }
             hobbyPractices.forEach { practice ->
+                val section = hobbySectionsById[practice.hobbyId]
+                val hobbyName = section?.name ?: "Hobby"
+                val sectionId = section?.sectionId ?: HobbySection.sectionIdFor(practice.hobbyId)
                 val summary =
                     listOfNotNull(
                         practice.lessonTitle,
                         practice.durationMinutes?.let { "${it.value} min" },
                         practice.notes,
-                    ).joinToString(" · ").ifEmpty { "${practice.hobby.title} practice" }
+                    ).joinToString(" · ").ifEmpty { "$hobbyName practice" }
                 add(
                     DashboardActivityItem(
                         key = "hobby_${practice.id.value}",
                         targetScreenId = ScreenRegistry.HOBBIES,
-                        targetSectionId = practice.hobby.sectionId,
-                        domainTag = practice.hobby.title,
+                        targetSectionId = sectionId,
+                        domainTag = hobbyName,
                         summary = summary,
                         displayTime = null,
                         sortEpochMillis = practice.updatedAtEpochMillis,
@@ -360,7 +364,7 @@ object DashboardPolicies {
         todayMeals: List<MealEntry> = emptyList(),
         todayJournalCount: Int = 0,
         hasWeightSnapshot: Boolean,
-        hobbySchedules: Map<HobbyKind, Set<DayOfWeek>> = emptyMap(),
+        hobbySections: List<HobbySection> = emptyList(),
         todayHobbyPractices: List<HobbyPracticeSession> = emptyList(),
         pendingHobbyLessons: List<HobbyLesson> = emptyList(),
         remainingResponsibilitiesCount: Int = 0,
@@ -452,26 +456,29 @@ object DashboardPolicies {
                 )
             }
             if (today != LocalDate.MIN) {
-                HobbyKind.entries.forEach { hobby ->
-                    val scheduleDays = hobbySchedules[hobby].orEmpty()
-                    if (HobbiesPolicies.isPracticeCueDueToday(hobby, scheduleDays, todayHobbyPractices, today)) {
-                        val nextLesson = HobbiesPolicies.currentLessonFor(pendingHobbyLessons, hobby)
-                        val subtitle =
+                val dueHobbies = HobbiesPolicies.dueSectionsToday(hobbySections, todayHobbyPractices, today)
+                if (dueHobbies.isNotEmpty()) {
+                    val firstDue = dueHobbies.first()
+                    val subtitle =
+                        if (dueHobbies.size == 1) {
+                            val nextLesson = HobbiesPolicies.currentLessonFor(pendingHobbyLessons, firstDue.id)
                             if (nextLesson != null) {
-                                "Scheduled today · Next: ${nextLesson.title}"
+                                "${firstDue.name} · Next: ${nextLesson.title}"
                             } else {
-                                "Scheduled practice day"
+                                "${firstDue.name} scheduled today"
                             }
-                        add(
-                            DashboardCue(
-                                id = "cue_hobby_${hobby.name.lowercase()}",
-                                title = hobby.title,
-                                subtitle = subtitle,
-                                targetScreenId = ScreenRegistry.HOBBIES,
-                                targetSectionId = hobby.sectionId,
-                            ),
-                        )
-                    }
+                        } else {
+                            "Due today: ${dueHobbies.joinToString(", ") { it.name }}"
+                        }
+                    add(
+                        DashboardCue(
+                            id = "cue_hobbies_today",
+                            title = "Hobbies",
+                            subtitle = subtitle,
+                            targetScreenId = ScreenRegistry.HOBBIES,
+                            targetSectionId = firstDue.sectionId,
+                        ),
+                    )
                 }
             }
             if (!hasWeightSnapshot) {

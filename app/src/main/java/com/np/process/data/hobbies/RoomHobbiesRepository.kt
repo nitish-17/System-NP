@@ -10,9 +10,10 @@ import com.np.process.domain.hobbies.HobbiesLoadState
 import com.np.process.domain.hobbies.HobbiesPolicies
 import com.np.process.domain.hobbies.HobbiesRepository
 import com.np.process.domain.hobbies.HobbiesSummary
-import com.np.process.domain.hobbies.HobbyKind
+import com.np.process.domain.hobbies.HobbyId
 import com.np.process.domain.hobbies.HobbyLessonId
 import com.np.process.domain.hobbies.HobbyPracticeId
+import com.np.process.domain.hobbies.HobbySection
 import com.np.process.domain.hobbies.PracticeMinutes
 import com.np.process.domain.xp.XpActivityType
 import kotlinx.coroutines.CancellationException
@@ -24,7 +25,10 @@ import kotlinx.coroutines.flow.catch
 import kotlinx.coroutines.flow.combine
 import kotlinx.coroutines.flow.flatMapLatest
 import kotlinx.coroutines.flow.flowOn
+import kotlinx.coroutines.flow.onEach
 import kotlinx.coroutines.flow.onStart
+import kotlinx.coroutines.sync.Mutex
+import kotlinx.coroutines.sync.withLock
 import java.io.IOException
 import java.time.Clock
 import java.time.DayOfWeek
@@ -40,48 +44,143 @@ class RoomHobbiesRepository(
     private val clock: Clock,
 ) : HobbiesRepository {
     private val retryTrigger = MutableStateFlow(0)
+    private val seedMutex = Mutex()
 
     override val hobbiesState: Flow<HobbiesLoadState> =
         retryTrigger.flatMapLatest {
+            val seededFlow =
+                HobbiesPreferences.observeSeeded(dataStore).onEach { seeded ->
+                    if (!seeded) ensureDefaultSectionsSeeded()
+                }
             combine(
-                HobbiesPreferences.observeSchedules(dataStore),
+                seededFlow,
+                dao.observeSections(),
                 dao.observeLessons(),
                 dao.observePracticeSessions(),
-            ) { schedules, lessonEntities, practiceEntities ->
+            ) { _, sectionEntities, lessonEntities, practiceEntities ->
                 val summary =
                     HobbiesSummary(
-                        schedules = schedules,
+                        sections = sectionEntities.map { it.toDomain() },
                         lessons = lessonEntities.map { it.toDomain() },
                         practiceSessions = HobbiesPolicies.sortPractices(practiceEntities.map { it.toDomain() }),
                     )
                 HobbiesLoadState.Loaded(summary) as HobbiesLoadState
             }.flowOn(Dispatchers.Default)
                 .onStart {
-                emit(HobbiesLoadState.Loading)
-            }.catch { throwable ->
-                if (throwable is SQLiteException || throwable is IOException) {
-                    emit(HobbiesLoadState.Error("Unable to load Hobbies records."))
-                } else {
-                    throw throwable
+                    ensureDefaultSectionsSeeded()
+                    emit(HobbiesLoadState.Loading)
+                }.catch { throwable ->
+                    if (throwable is SQLiteException || throwable is IOException) {
+                        emit(HobbiesLoadState.Error("Unable to load Hobbies records."))
+                    } else {
+                        throw throwable
+                    }
                 }
-            }
         }
 
     override fun retryLoad() {
         retryTrigger.value += 1
     }
 
+    private suspend fun ensureDefaultSectionsSeeded() {
+        seedMutex.withLock {
+            if (HobbiesPreferences.readSeededOnce(dataStore)) return
+            val existing = dao.getSectionsOnce()
+            if (existing.isEmpty()) {
+                val (musicCsv, artCsv) = HobbiesPreferences.readLegacyMusicAndArtCsv(dataStore)
+                val now = clock.millis()
+                database.withTransaction {
+                    if (dao.getSectionsOnce().isEmpty()) {
+                        dao.insertSection(
+                            HobbySectionEntity(
+                                name = HobbySection.DEFAULT_MUSIC_NAME,
+                                scheduleDaysCsv = musicCsv,
+                                sortOrder = 0,
+                                updatedAtEpochMillis = now,
+                            ),
+                        )
+                        dao.insertSection(
+                            HobbySectionEntity(
+                                name = HobbySection.DEFAULT_ART_NAME,
+                                scheduleDaysCsv = artCsv,
+                                sortOrder = 1,
+                                updatedAtEpochMillis = now,
+                            ),
+                        )
+                    }
+                }
+            }
+            HobbiesPreferences.markSeeded(dataStore)
+        }
+    }
+
+    override suspend fun createHobbySection(name: String): Result<HobbyId> =
+        runSafeWriteResult {
+            ensureDefaultSectionsSeeded()
+            database.withTransaction {
+                val nextSortOrder = (dao.getMaxSectionSortOrder() ?: -1) + 1
+                val insertedId =
+                    dao.insertSection(
+                        HobbySectionEntity(
+                            name = name,
+                            scheduleDaysCsv = "",
+                            sortOrder = nextSortOrder,
+                            updatedAtEpochMillis = clock.millis(),
+                        ),
+                    )
+                HobbyId(insertedId)
+            }
+        }
+
+    override suspend fun renameHobbySection(
+        id: HobbyId,
+        name: String,
+    ): Result<Unit> =
+        runSafeWrite {
+            database.withTransaction {
+                val existing = dao.getSectionById(id.value) ?: error("Hobby section not found")
+                dao.updateSection(
+                    existing.copy(
+                        name = name,
+                        updatedAtEpochMillis = clock.millis(),
+                    ),
+                )
+            }
+        }
+
+    override suspend fun deleteHobbySection(id: HobbyId): Result<Unit> =
+        runSafeWrite {
+            HobbiesPreferences.markSeeded(dataStore)
+            xpRepository.deductCount(XpActivityType.HOBBY_PRACTICE) {
+                val deletedPractices = dao.countPracticesForHobby(id.value)
+                dao.deletePracticesForHobby(id.value)
+                dao.deleteLessonsForHobby(id.value)
+                dao.deleteSectionById(id.value)
+                deletedPractices
+            }
+        }
+
     override suspend fun togglePracticeDay(
-        hobby: HobbyKind,
+        hobbyId: HobbyId,
         day: DayOfWeek,
     ): Result<Unit> =
         runSafeWrite {
-            HobbiesPreferences.toggleDay(dataStore, hobby, day)
+            database.withTransaction {
+                val section = dao.getSectionById(hobbyId.value) ?: error("Hobby section not found")
+                val current = parseScheduleDaysCsv(section.scheduleDaysCsv)
+                val updated = if (day in current) current - day else current + day
+                dao.updateSection(
+                    section.copy(
+                        scheduleDaysCsv = formatScheduleDaysCsv(updated),
+                        updatedAtEpochMillis = clock.millis(),
+                    ),
+                )
+            }
         }
 
     override suspend fun upsertLesson(
         id: HobbyLessonId?,
-        hobby: HobbyKind,
+        hobbyId: HobbyId,
         title: String,
         notes: String?,
     ): Result<Unit> =
@@ -89,11 +188,11 @@ class RoomHobbiesRepository(
             database.withTransaction {
                 val existing = id?.let { dao.getLessonById(it.value) }
                 val sortOrder =
-                    existing?.sortOrder ?: ((dao.getMaxPendingSortOrder(hobby.name) ?: -1) + 1)
+                    existing?.sortOrder ?: ((dao.getMaxPendingSortOrder(hobbyId.value) ?: -1) + 1)
                 dao.upsertLesson(
                     HobbyLessonEntity(
                         id = existing?.id ?: 0L,
-                        hobbyName = existing?.hobbyName ?: hobby.name,
+                        hobbyId = existing?.hobbyId ?: hobbyId.value,
                         title = title,
                         notes = notes,
                         isCompleted = existing?.isCompleted ?: false,
@@ -111,29 +210,29 @@ class RoomHobbiesRepository(
         }
 
     override suspend fun moveLessonUp(
-        hobby: HobbyKind,
+        hobbyId: HobbyId,
         id: HobbyLessonId,
-    ): Result<Unit> = reorderLesson(hobby, id, moveUp = true)
+    ): Result<Unit> = reorderLesson(hobbyId, id, moveUp = true)
 
     override suspend fun moveLessonDown(
-        hobby: HobbyKind,
+        hobbyId: HobbyId,
         id: HobbyLessonId,
-    ): Result<Unit> = reorderLesson(hobby, id, moveUp = false)
+    ): Result<Unit> = reorderLesson(hobbyId, id, moveUp = false)
 
     private suspend fun reorderLesson(
-        hobby: HobbyKind,
+        hobbyId: HobbyId,
         id: HobbyLessonId,
         moveUp: Boolean,
     ): Result<Unit> =
         runSafeWrite {
             database.withTransaction {
-                val existing = dao.getPendingLessonsOnce(hobby.name)
+                val existing = dao.getPendingLessonsOnce(hobbyId.value)
                 val domain = existing.map { it.toDomain() }
                 val reordered =
                     if (moveUp) {
-                        HobbiesPolicies.moveLessonUp(domain, hobby, id)
+                        HobbiesPolicies.moveLessonUp(domain, hobbyId, id)
                     } else {
-                        HobbiesPolicies.moveLessonDown(domain, hobby, id)
+                        HobbiesPolicies.moveLessonDown(domain, hobbyId, id)
                     }
                 val byId = existing.associateBy { it.id }
                 val updated =
@@ -165,7 +264,7 @@ class RoomHobbiesRepository(
                 dao.upsertPracticeSession(
                     HobbyPracticeEntity(
                         id = 0L,
-                        hobbyName = lesson.hobbyName,
+                        hobbyId = lesson.hobbyId,
                         dateEpochDay = today.toEpochDay(),
                         durationMinutes = null,
                         lessonTitle = lesson.title,
@@ -180,7 +279,7 @@ class RoomHobbiesRepository(
         runSafeWrite {
             database.withTransaction {
                 val lesson = dao.getLessonById(id.value) ?: return@withTransaction
-                val nextSortOrder = (dao.getMaxPendingSortOrder(lesson.hobbyName) ?: -1) + 1
+                val nextSortOrder = (dao.getMaxPendingSortOrder(lesson.hobbyId) ?: -1) + 1
                 dao.upsertLesson(
                     lesson.copy(
                         isCompleted = false,
@@ -194,7 +293,7 @@ class RoomHobbiesRepository(
 
     override suspend fun upsertPracticeSession(
         id: HobbyPracticeId?,
-        hobby: HobbyKind,
+        hobbyId: HobbyId,
         date: LocalDate,
         durationMinutes: PracticeMinutes?,
         lessonTitle: String?,
@@ -208,7 +307,7 @@ class RoomHobbiesRepository(
                 dao.upsertPracticeSession(
                     HobbyPracticeEntity(
                         id = id?.value ?: 0L,
-                        hobbyName = hobby.name,
+                        hobbyId = hobbyId.value,
                         dateEpochDay = date.toEpochDay(),
                         durationMinutes = durationMinutes?.value,
                         lessonTitle = lessonTitle,
@@ -227,9 +326,11 @@ class RoomHobbiesRepository(
         }
 
     private suspend fun runSafeWrite(block: suspend () -> Unit): Result<Unit> =
+        runSafeWriteResult(block)
+
+    private suspend fun <T> runSafeWriteResult(block: suspend () -> T): Result<T> =
         try {
-            block()
-            Result.success(Unit)
+            Result.success(block())
         } catch (cancellation: CancellationException) {
             throw cancellation
         } catch (throwable: Exception) {

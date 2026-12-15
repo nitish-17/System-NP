@@ -1,5 +1,6 @@
 package com.np.process.domain.responsibilities
 
+import com.np.process.domain.steps.StepTarget
 import kotlinx.coroutines.flow.Flow
 import java.time.LocalDate
 
@@ -26,6 +27,18 @@ interface ResponsibilitiesRepository {
         timeBlock: TimeBlock,
         energyLevel: EnergyLevel,
         notes: String?,
+    ): Result<Unit>
+
+    suspend fun createPromotedTask(
+        title: String,
+        dueDate: LocalDate?,
+        category: ResponsibilityCategory,
+        timeBlock: TimeBlock,
+        energyLevel: EnergyLevel,
+        notes: String?,
+        completedOnDate: LocalDate?,
+        completedAtEpochMillis: Long?,
+        copyStepsFrom: StepTarget? = null,
     ): Result<Unit>
 
     suspend fun setTaskCompleted(
