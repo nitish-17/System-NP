@@ -88,6 +88,8 @@ class FoodViewModelTest {
             viewModel.onEvent(FoodEvent.OpenAddMeal(MealSlot.BREAKFAST))
             viewModel.onEvent(FoodEvent.UpdateFoodText("Idli & sambar"))
             viewModel.onEvent(FoodEvent.FillCurrentTime)
+            val editorBeforeSave = (viewModel.uiState.value as FoodUiState.Empty).activeEditor!!
+            assertEquals("0915", editorBeforeSave.timeInput)
             viewModel.onEvent(FoodEvent.SaveMeal)
 
             val contentToday = viewModel.uiState.value as FoodUiState.Content
@@ -95,6 +97,12 @@ class FoodViewModelTest {
             assertEquals(1, breakfast.size)
             assertEquals("Idli & sambar", breakfast.first().foodText)
             assertEquals(LocalTime.of(9, 15), breakfast.first().time)
+
+            // Reopen in Edit Meal -> timeInput stays in HHMM format for numeric keypad editing
+            viewModel.onEvent(FoodEvent.OpenEditMeal(breakfast.first()))
+            val editState = (viewModel.uiState.value as FoodUiState.Content).activeEditor!!
+            assertEquals("0915", editState.timeInput)
+            viewModel.onEvent(FoodEvent.CloseMealEditor)
 
             // Navigate to tomorrow (future planning allowed) and back to Today
             viewModel.onEvent(FoodEvent.NextDay)

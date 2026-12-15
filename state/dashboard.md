@@ -1,7 +1,7 @@
 # Dashboard
 
 ## 1. Purpose
-Serve as the home overview (**Screen 1**) of **System - NP**, uniting overall progression (**Level** and **XP**), a read-only chronological summary of **What I Did Today**, and lightweight **Up Next Today** cues that jump directly into the right **Screen** to act—keeping **Dashboard** fast and clutter-free with no inline logging forms.
+Serve as the home overview (**Screen 1**) of **System - NP**, uniting overall progression (**Level** and **XP**), a read-only chronological summary of **What I Did Today**, a full-screen **Activity History** overlay for reviewing past days, and lightweight **Up Next Today** cues that jump directly into the right **Screen** to act—keeping **Dashboard** fast and clutter-free with no inline logging forms.
 
 ## 2. Screen Placement & Structure
 - **Placement:** **Pinned Screen** and default **Screen 1** in the **Bottom Bar**. On existing installs upgrading to **Dashboard**, **Dashboard** is promoted once automatically to position 1 while preserving the relative order of all other **Pinned Screens** (subsequent user reordering or unpinning is respected).
@@ -39,8 +39,15 @@ Serve as the home overview (**Screen 1**) of **System - NP**, uniting overall pr
   - Creating a new eligible record (or completing a **Task** / daily **Routine** / **Cert / Talk**) on **Me**, **Food**, **Movement**, **Responsibilities**, **Mind & Journal**, **Scratchpad**, **Item Steps**, **Hobbies**, **Finances**, **Growth**, or **People** displays a brief dismissible notification anchored at the top of the active screen area below the top header / **Top Section Bar** (`+<N> XP`, or `+<N> XP · Leveled Up! Level <L>` when crossing a `1000 XP` boundary), keeping bottom controls unobstructed.
 - **What I Did Today:**
   - Read-only chronological feed aggregating today's logged records across **Food**, **Movement**, **Responsibilities** (**Tasks** and **Routines** completed Today), **Me** (**Weight Snapshots** and **Eyesight Snapshots** dated Today), **Mind & Journal** (**Journal Entries** and **Writing Pieces** dated Today), **Hobbies** (**Practice Sessions** dated Today), **Finances** (**Balance Snapshots** and **Bill Payments** dated Today), **Growth** (**Study Sessions**, **Venture Updates**, and **Certs & Talks** completed Today), and **People** (**Catch-Up Logs** dated Today). *(Temporary **Scratchpad Entries** and **Item Steps** are intentionally excluded.)*
+  - Automatically refreshes to the new calendar day whenever midnight passes while the app remains open.
   - Each row shows time (when available), domain tag, a concise 1-line summary, and **XP** earned.
   - Tapping any item navigates directly to its source **Screen**.
+  - Displays a **History** trigger in its header to open **Activity History**.
+- **Activity History (Full-Screen Overlay):**
+  - Opens full-screen over **Dashboard** (dismissible via a Close action or system Back, returning directly to **Dashboard** without altering the **Bottom Bar** or adding a **Top Section Bar**).
+  - Displays horizontally scrollable domain filter chips (**All** by default, plus **Food**, **Movement**, **Responsibilities**, **Mind & Journal**, **Hobbies**, **Me**, **Finances**, **Growth**, and **People**) without top date-window pills.
+  - Loads an initial `7`-day window (`Today` through `6` days prior) grouped reverse-chronologically under calendar date headers (`Today`, `Yesterday`, `<Date>`), showing rows in the same format as **What I Did Today** and navigating directly to the item's source **Screen** (and **Section**) on tap while closing the overlay.
+  - Displays a **Load earlier** action at the bottom whenever records exist prior to the currently loaded window, extending lookback by `7` additional days per tap so initial opens stay fast across years of history.
 - **Up Next Today:**
   - Lightweight read-only daily cues pointing to actionable items without inline logging forms:
     - **Movement:** Remaining runs toward the user's **Weekly Zone-2 Rhythm** target for the current Monday–Sunday week when below target and zero **Running** **Movement Sessions** have been logged Today (suppressed for the rest of Today once a **Running** session is logged Today).
@@ -59,3 +66,8 @@ Serve as the home overview (**Screen 1**) of **System - NP**, uniting overall pr
 - **Empty:** When zero activities are logged today, displays the **Life Bar** (when configured in **Me**), the **Level** / **XP** card, any active **Up Next Today** cues, and a concise prompt inviting the user to log today's first activity from any **Screen** in the **Bottom Bar** or **Up Next Today**.
 - **Content:** Displays the **Life Bar** (when configured in **Me**), the overall **Level** / **XP** card, **Up Next Today** cues (when any apply), and **What I Did Today** feed cleanly within `720 × 1080` without clipping.
 - **Recoverable Error:** If loading fails, shows a concise non-blocking inline error message with retry without discarding stored records.
+- **Activity History Overlay States:**
+  - **Loading:** Centered loading indicator while the initial `7`-day window loads.
+  - **Empty:** When zero entries match the loaded window and active domain filter, shows a concise empty prompt while keeping the domain filter chips and **Load earlier** (when earlier records exist) accessible.
+  - **Content:** Renders the overlay header + Close action, domain filter chips, reverse-chronological date groups with activity rows, and bottom **Load earlier** (when earlier records exist) cleanly on `720 × 1080` without clipping.
+  - **Recoverable Error:** Non-blocking inline error message with retry without discarding already-loaded history entries.

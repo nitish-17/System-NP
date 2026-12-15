@@ -12,6 +12,12 @@ interface ResponsibilitiesDao {
     @Query("SELECT * FROM responsibility_tasks")
     fun observeTasks(): Flow<List<ResponsibilityTaskEntity>>
 
+    @Query("SELECT * FROM responsibility_tasks WHERE completedDateEpochDay BETWEEN :startEpochDay AND :endEpochDay")
+    fun observeCompletedTasksInRange(
+        startEpochDay: Long,
+        endEpochDay: Long,
+    ): Flow<List<ResponsibilityTaskEntity>>
+
     @Query("SELECT * FROM responsibility_tasks WHERE id = :id LIMIT 1")
     suspend fun getTaskById(id: Long): ResponsibilityTaskEntity?
 
@@ -35,6 +41,18 @@ interface ResponsibilitiesDao {
 
     @Query("SELECT * FROM routine_completions")
     fun observeCompletions(): Flow<List<RoutineCompletionEntity>>
+
+    @Query("SELECT * FROM routine_completions WHERE dateEpochDay BETWEEN :startEpochDay AND :endEpochDay")
+    fun observeCompletionsInRange(
+        startEpochDay: Long,
+        endEpochDay: Long,
+    ): Flow<List<RoutineCompletionEntity>>
+
+    @Query(
+        "SELECT EXISTS(SELECT 1 FROM responsibility_tasks WHERE completedDateEpochDay IS NOT NULL AND completedDateEpochDay < :beforeEpochDay) " +
+            "OR EXISTS(SELECT 1 FROM routine_completions WHERE dateEpochDay < :beforeEpochDay)",
+    )
+    fun observeHasCompletedResponsibilitiesBefore(beforeEpochDay: Long): Flow<Boolean>
 
     @Query("SELECT * FROM routine_completions WHERE routineId = :routineId AND dateEpochDay = :dateEpochDay LIMIT 1")
     suspend fun getCompletionForDate(

@@ -35,6 +35,9 @@ import com.np.process.domain.xp.XpRewardEvent
 import com.np.process.ui.common.ProcessErrorState
 import com.np.process.ui.common.ProcessInlineErrorBanner
 import com.np.process.ui.common.ProcessLoadingState
+import com.np.process.ui.dashboard.DashboardEvent
+import com.np.process.ui.dashboard.DashboardHistoryOverlay
+import com.np.process.ui.dashboard.DashboardHistoryUiState
 import com.np.process.ui.steps.StepsOverlay
 import com.np.process.ui.steps.StepsOverlayEvent
 import com.np.process.ui.steps.StepsOverlayUiState
@@ -88,6 +91,8 @@ private fun NavigationShellContent(
     val screensListState = rememberLazyListState()
     val stepsState by features.steps.uiState.collectAsStateWithLifecycle()
     val openSteps = stepsState as? StepsOverlayUiState.Open
+    val historyState by features.dashboard.historyUiState.collectAsStateWithLifecycle()
+    val openHistory = historyState as? DashboardHistoryUiState.Open
 
     Box(modifier = modifier.fillMaxSize()) {
         Scaffold(
@@ -164,6 +169,20 @@ private fun NavigationShellContent(
                 onSelectScreen = { id -> onEvent(ShellEvent.SelectScreen(id)) },
                 onClose = { onEvent(ShellEvent.SetDrawerOpen(false)) },
                 modifier = Modifier.align(Alignment.CenterStart),
+            )
+        }
+
+        if (openHistory != null) {
+            BackHandler(enabled = true) {
+                features.dashboard.onEvent(DashboardEvent.CloseHistory)
+            }
+            DashboardHistoryOverlay(
+                state = openHistory,
+                onEvent = features.dashboard::onEvent,
+                onNavigate = { screenId, sectionId ->
+                    features.dashboard.onEvent(DashboardEvent.CloseHistory)
+                    onEvent(ShellEvent.SelectScreenSection(screenId, sectionId))
+                },
             )
         }
 

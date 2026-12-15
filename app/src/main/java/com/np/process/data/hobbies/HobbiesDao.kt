@@ -37,6 +37,15 @@ interface HobbiesDao {
     @Query("SELECT * FROM hobby_practice_sessions WHERE dateEpochDay = :dateEpochDay")
     fun observePracticesForDate(dateEpochDay: Long): Flow<List<HobbyPracticeEntity>>
 
+    @Query("SELECT * FROM hobby_practice_sessions WHERE dateEpochDay BETWEEN :startEpochDay AND :endEpochDay")
+    fun observePracticesInRange(
+        startEpochDay: Long,
+        endEpochDay: Long,
+    ): Flow<List<HobbyPracticeEntity>>
+
+    @Query("SELECT EXISTS(SELECT 1 FROM hobby_practice_sessions WHERE dateEpochDay < :beforeEpochDay)")
+    fun observeHasPracticesBefore(beforeEpochDay: Long): Flow<Boolean>
+
     @Upsert
     suspend fun upsertPracticeSession(entity: HobbyPracticeEntity)
 

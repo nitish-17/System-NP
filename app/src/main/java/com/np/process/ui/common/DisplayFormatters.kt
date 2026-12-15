@@ -11,6 +11,7 @@ import java.util.Locale
 private val DISPLAY_DATE_FORMATTER: DateTimeFormatter = DateTimeFormatter.ofPattern("d MMM uuuu", Locale.US)
 private val SHORT_DATE_FORMATTER: DateTimeFormatter = DateTimeFormatter.ofPattern("d MMM", Locale.US)
 private val DISPLAY_TIME_FORMATTER: DateTimeFormatter = DateTimeFormatter.ofPattern("HH:mm", Locale.US)
+private val COMPACT_TIME_FORMATTER: DateTimeFormatter = DateTimeFormatter.ofPattern("HHmm", Locale.US)
 
 internal fun formatDisplayDate(date: LocalDate): String = date.format(DISPLAY_DATE_FORMATTER)
 
@@ -33,6 +34,8 @@ internal fun formatRelativeDateLabel(
     }
 
 internal fun formatDisplayTime(time: LocalTime): String = time.format(DISPLAY_TIME_FORMATTER)
+
+internal fun formatCompactTime(time: LocalTime): String = time.format(COMPACT_TIME_FORMATTER)
 
 internal fun formatWeightKg(weight: WeightKg): String = "${formatCleanDecimal(weight.value)} kg"
 

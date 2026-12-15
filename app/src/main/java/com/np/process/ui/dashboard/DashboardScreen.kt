@@ -45,6 +45,7 @@ fun DashboardScreen(
     onRetry: () -> Unit,
     onNavigate: (ScreenId, SectionId?) -> Unit,
     modifier: Modifier = Modifier,
+    onOpenHistory: () -> Unit = {},
 ) {
     when (uiState) {
         DashboardUiState.Loading -> ProcessLoadingState(modifier = modifier)
@@ -67,6 +68,7 @@ fun DashboardScreen(
                 upNextCues = upNextCues,
                 todayFeed = if (uiState is DashboardUiState.Content) uiState.todayFeed else emptyList(),
                 onNavigate = onNavigate,
+                onOpenHistory = onOpenHistory,
                 modifier = modifier,
             )
         }
@@ -80,6 +82,7 @@ private fun DashboardBody(
     upNextCues: List<DashboardCue>,
     todayFeed: List<DashboardActivityItem>,
     onNavigate: (ScreenId, SectionId?) -> Unit,
+    onOpenHistory: () -> Unit,
     modifier: Modifier = Modifier,
 ) {
     Column(
@@ -109,6 +112,7 @@ private fun DashboardBody(
         WhatIDidTodayCard(
             items = todayFeed,
             onNavigate = onNavigate,
+            onOpenHistory = onOpenHistory,
         )
     }
 }
@@ -182,11 +186,14 @@ private fun UpNextTodayCard(
 private fun WhatIDidTodayCard(
     items: List<DashboardActivityItem>,
     onNavigate: (ScreenId, SectionId?) -> Unit,
+    onOpenHistory: () -> Unit,
 ) {
     Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
         ProcessSectionHeader(
             title = "What I Did Today",
             count = items.size.takeIf { it > 0 },
+            actionLabel = "History",
+            onAction = onOpenHistory,
         )
         if (items.isEmpty()) {
             ProcessEmptyState(
@@ -200,7 +207,7 @@ private fun WhatIDidTodayCard(
                     if (idx > 0) {
                         ProcessInsetDivider(startIndent = 14.dp)
                     }
-                    WhatIDidTodayRow(
+                    DashboardActivityRow(
                         item = item,
                         onClick = { onNavigate(item.targetScreenId, item.targetSectionId) },
                     )
@@ -211,7 +218,7 @@ private fun WhatIDidTodayCard(
 }
 
 @Composable
-private fun WhatIDidTodayRow(
+internal fun DashboardActivityRow(
     item: DashboardActivityItem,
     onClick: () -> Unit,
 ) {

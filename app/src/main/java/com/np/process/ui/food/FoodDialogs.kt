@@ -93,8 +93,8 @@ internal fun MealEditorDialog(
             OutlinedTextField(
                 value = editor.timeInput,
                 onValueChange = { onEvent(FoodEvent.UpdateTimeInput(it)) },
-                label = { Text("Time (HH:mm)") },
-                placeholder = { Text("08:30") },
+                label = { Text("Time (HHMM)") },
+                placeholder = { Text("0830") },
                 textStyle = ProcessTokens.textStyles.bodyTabular,
                 isError = editor.timeError != null,
                 supportingText = editor.timeError?.let { msg -> { Text(msg) } },

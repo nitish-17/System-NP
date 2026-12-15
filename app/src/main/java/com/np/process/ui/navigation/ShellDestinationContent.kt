@@ -44,6 +44,7 @@ internal fun ScreenDestinationContent(
                 onNavigate = { targetScreen, targetSection ->
                     onEvent(ShellEvent.SelectScreenSection(targetScreen, targetSection))
                 },
+                onOpenHistory = { features.dashboard.onEvent(DashboardEvent.OpenHistory) },
             )
         }
         ScreenRegistry.RESPONSIBILITIES -> {

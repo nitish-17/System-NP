@@ -22,6 +22,15 @@ interface PeopleDao {
     @Query("SELECT * FROM catch_up_logs")
     fun observeCatchUps(): Flow<List<CatchUpLogEntity>>
 
+    @Query("SELECT * FROM catch_up_logs WHERE dateEpochDay BETWEEN :startEpochDay AND :endEpochDay")
+    fun observeCatchUpsInRange(
+        startEpochDay: Long,
+        endEpochDay: Long,
+    ): Flow<List<CatchUpLogEntity>>
+
+    @Query("SELECT EXISTS(SELECT 1 FROM catch_up_logs WHERE dateEpochDay < :beforeEpochDay)")
+    fun observeHasCatchUpsBefore(beforeEpochDay: Long): Flow<Boolean>
+
     @Query("SELECT * FROM catch_up_logs WHERE id = :id LIMIT 1")
     suspend fun getCatchUpById(id: Long): CatchUpLogEntity?
 

@@ -2,6 +2,7 @@ package com.np.process.ui.common
 
 import androidx.compose.foundation.ExperimentalFoundationApi
 import androidx.compose.foundation.background
+import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.combinedClickable
 import androidx.compose.foundation.layout.Arrangement
@@ -19,9 +20,6 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.draw.drawWithCache
-import androidx.compose.ui.geometry.CornerRadius
-import androidx.compose.ui.geometry.Offset
-import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.Path
 import androidx.compose.ui.graphics.StrokeCap
@@ -103,6 +101,34 @@ fun ProcessCheckbox(
                 onClick = { onCheckedChange(!checked) },
             )
         }
+    val shape = if (isCircular) CircleShape else RoundedCornerShape(5.dp)
+    val boxModifier =
+        if (checked) {
+            Modifier
+                .size(20.dp)
+                .background(color = accentColor, shape = shape)
+                .drawWithCache {
+                    val checkPath =
+                        Path().apply {
+                            moveTo(size.width * 0.27f, size.height * 0.52f)
+                            lineTo(size.width * 0.44f, size.height * 0.69f)
+                            lineTo(size.width * 0.74f, size.height * 0.34f)
+                        }
+                    val checkStroke =
+                        Stroke(
+                            width = 2.dp.toPx(),
+                            cap = StrokeCap.Round,
+                            join = StrokeJoin.Round,
+                        )
+                    onDrawBehind {
+                        drawPath(path = checkPath, color = checkColor, style = checkStroke)
+                    }
+                }
+        } else {
+            Modifier
+                .size(20.dp)
+                .border(width = 1.6.dp, color = uncheckedBorder, shape = shape)
+        }
     Box(
         modifier =
             semanticsModifier
@@ -111,60 +137,7 @@ fun ProcessCheckbox(
                 .then(clickModifier),
         contentAlignment = Alignment.Center,
     ) {
-        Box(
-            modifier =
-                Modifier
-                    .size(20.dp)
-                    .drawWithCache {
-                        val strokePx = 1.6.dp.toPx()
-                        val radiusPx = 5.dp.toPx()
-                        val cornerRadius = CornerRadius(radiusPx, radiusPx)
-                        val checkPath =
-                            Path().apply {
-                                moveTo(size.width * 0.27f, size.height * 0.52f)
-                                lineTo(size.width * 0.44f, size.height * 0.69f)
-                                lineTo(size.width * 0.74f, size.height * 0.34f)
-                            }
-                        val checkStroke =
-                            Stroke(
-                                width = 2.dp.toPx(),
-                                cap = StrokeCap.Round,
-                                join = StrokeJoin.Round,
-                            )
-                        val borderStroke = Stroke(width = strokePx)
-                        val inset = strokePx / 2f
-                        val boxTopLeft = Offset(inset, inset)
-                        val boxSize = Size(size.width - strokePx, size.height - strokePx)
-                        val circleRadius = (size.minDimension - strokePx) / 2f
-
-                        onDrawBehind {
-                            if (checked) {
-                                if (isCircular) {
-                                    drawCircle(color = accentColor)
-                                } else {
-                                    drawRoundRect(color = accentColor, cornerRadius = cornerRadius)
-                                }
-                                drawPath(path = checkPath, color = checkColor, style = checkStroke)
-                            } else {
-                                if (isCircular) {
-                                    drawCircle(
-                                        color = uncheckedBorder,
-                                        radius = circleRadius,
-                                        style = borderStroke,
-                                    )
-                                } else {
-                                    drawRoundRect(
-                                        color = uncheckedBorder,
-                                        topLeft = boxTopLeft,
-                                        size = boxSize,
-                                        cornerRadius = cornerRadius,
-                                        style = borderStroke,
-                                    )
-                                }
-                            }
-                        }
-                    },
-        )
+        Box(modifier = boxModifier)
     }
 }
 

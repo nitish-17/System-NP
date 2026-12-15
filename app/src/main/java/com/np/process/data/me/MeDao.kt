@@ -22,6 +22,12 @@ interface MeDao {
     @Query("SELECT * FROM weight_snapshots WHERE dateEpochDay = :dateEpochDay")
     fun observeWeightSnapshotsForDate(dateEpochDay: Long): Flow<List<WeightSnapshotEntity>>
 
+    @Query("SELECT * FROM weight_snapshots WHERE dateEpochDay BETWEEN :startEpochDay AND :endEpochDay")
+    fun observeWeightSnapshotsInRange(
+        startEpochDay: Long,
+        endEpochDay: Long,
+    ): Flow<List<WeightSnapshotEntity>>
+
     @Upsert
     suspend fun upsertWeightSnapshot(entity: WeightSnapshotEntity)
 
@@ -33,6 +39,18 @@ interface MeDao {
 
     @Query("SELECT * FROM eyesight_snapshots WHERE dateEpochDay = :dateEpochDay")
     fun observeEyesightSnapshotsForDate(dateEpochDay: Long): Flow<List<EyesightSnapshotEntity>>
+
+    @Query("SELECT * FROM eyesight_snapshots WHERE dateEpochDay BETWEEN :startEpochDay AND :endEpochDay")
+    fun observeEyesightSnapshotsInRange(
+        startEpochDay: Long,
+        endEpochDay: Long,
+    ): Flow<List<EyesightSnapshotEntity>>
+
+    @Query(
+        "SELECT EXISTS(SELECT 1 FROM weight_snapshots WHERE dateEpochDay < :beforeEpochDay) " +
+            "OR EXISTS(SELECT 1 FROM eyesight_snapshots WHERE dateEpochDay < :beforeEpochDay)",
+    )
+    fun observeHasMeEntriesBefore(beforeEpochDay: Long): Flow<Boolean>
 
     @Upsert
     suspend fun upsertEyesightSnapshot(entity: EyesightSnapshotEntity)

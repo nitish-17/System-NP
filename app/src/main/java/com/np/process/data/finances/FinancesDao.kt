@@ -24,6 +24,12 @@ interface FinancesDao {
     @Query("SELECT * FROM balance_snapshots")
     fun observeSnapshots(): Flow<List<BalanceSnapshotEntity>>
 
+    @Query("SELECT * FROM balance_snapshots WHERE dateEpochDay BETWEEN :startEpochDay AND :endEpochDay")
+    fun observeSnapshotsInRange(
+        startEpochDay: Long,
+        endEpochDay: Long,
+    ): Flow<List<BalanceSnapshotEntity>>
+
     @Query("SELECT * FROM balance_snapshots WHERE id = :id LIMIT 1")
     suspend fun getSnapshotById(id: Long): BalanceSnapshotEntity?
 
@@ -50,6 +56,18 @@ interface FinancesDao {
 
     @Query("SELECT * FROM bill_payments")
     fun observePayments(): Flow<List<BillPaymentEntity>>
+
+    @Query("SELECT * FROM bill_payments WHERE paidDateEpochDay BETWEEN :startEpochDay AND :endEpochDay")
+    fun observePaymentsInRange(
+        startEpochDay: Long,
+        endEpochDay: Long,
+    ): Flow<List<BillPaymentEntity>>
+
+    @Query(
+        "SELECT EXISTS(SELECT 1 FROM balance_snapshots WHERE dateEpochDay < :beforeEpochDay) " +
+            "OR EXISTS(SELECT 1 FROM bill_payments WHERE paidDateEpochDay < :beforeEpochDay)",
+    )
+    fun observeHasFinancesActivityBefore(beforeEpochDay: Long): Flow<Boolean>
 
     @Query("SELECT COUNT(*) FROM bill_payments WHERE billId = :billId")
     suspend fun countPaymentsForBill(billId: Long): Long

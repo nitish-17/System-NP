@@ -24,7 +24,9 @@ sealed interface MealValidationResult {
 
 // State: state/food.md#3-capabilities
 object FoodPolicies {
-    private val TIME_PARSER: DateTimeFormatter =
+    private val COMPACT_TIME_PARSER: DateTimeFormatter =
+        DateTimeFormatter.ofPattern("HHmm", Locale.US).withResolverStyle(ResolverStyle.STRICT)
+    private val COLON_TIME_PARSER: DateTimeFormatter =
         DateTimeFormatter.ofPattern("H:mm", Locale.US).withResolverStyle(ResolverStyle.STRICT)
 
     fun validateMealEntryInput(
@@ -43,7 +45,7 @@ object FoodPolicies {
         if (trimmedTime.isNotEmpty()) {
             parsedTime = parseTimeOrNull(trimmedTime)
             if (parsedTime == null) {
-                timeError = "Enter time as HH:mm (e.g. 08:30)."
+                timeError = "Enter time as HHMM (e.g. 0830)."
             }
         }
 
@@ -87,8 +89,15 @@ object FoodPolicies {
     }
 
     private fun parseTimeOrNull(raw: String): LocalTime? =
+        parseWithFormatterOrNull(raw, COMPACT_TIME_PARSER)
+            ?: parseWithFormatterOrNull(raw, COLON_TIME_PARSER)
+
+    private fun parseWithFormatterOrNull(
+        raw: String,
+        formatter: DateTimeFormatter,
+    ): LocalTime? =
         try {
-            LocalTime.parse(raw, TIME_PARSER)
+            LocalTime.parse(raw, formatter)
         } catch (_: DateTimeParseException) {
             null
         }

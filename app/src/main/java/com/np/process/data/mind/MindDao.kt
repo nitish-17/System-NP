@@ -13,6 +13,12 @@ interface MindDao {
     @Query("SELECT * FROM journal_entries WHERE dateEpochDay = :dateEpochDay")
     fun observeJournalForDate(dateEpochDay: Long): Flow<List<JournalEntryEntity>>
 
+    @Query("SELECT * FROM journal_entries WHERE dateEpochDay BETWEEN :startEpochDay AND :endEpochDay")
+    fun observeJournalInRange(
+        startEpochDay: Long,
+        endEpochDay: Long,
+    ): Flow<List<JournalEntryEntity>>
+
     @Upsert
     suspend fun upsertJournalEntry(entity: JournalEntryEntity)
 
@@ -45,6 +51,18 @@ interface MindDao {
 
     @Query("SELECT * FROM writing_pieces WHERE dateEpochDay = :dateEpochDay")
     fun observeWritingForDate(dateEpochDay: Long): Flow<List<WritingPieceEntity>>
+
+    @Query("SELECT * FROM writing_pieces WHERE dateEpochDay BETWEEN :startEpochDay AND :endEpochDay")
+    fun observeWritingInRange(
+        startEpochDay: Long,
+        endEpochDay: Long,
+    ): Flow<List<WritingPieceEntity>>
+
+    @Query(
+        "SELECT EXISTS(SELECT 1 FROM journal_entries WHERE dateEpochDay < :beforeEpochDay) " +
+            "OR EXISTS(SELECT 1 FROM writing_pieces WHERE dateEpochDay < :beforeEpochDay)",
+    )
+    fun observeHasMindEntriesBefore(beforeEpochDay: Long): Flow<Boolean>
 
     @Upsert
     suspend fun upsertWritingPiece(entity: WritingPieceEntity)

@@ -22,6 +22,12 @@ interface GrowthDao {
     @Query("SELECT * FROM study_sessions")
     fun observeStudySessions(): Flow<List<StudySessionEntity>>
 
+    @Query("SELECT * FROM study_sessions WHERE dateEpochDay BETWEEN :startEpochDay AND :endEpochDay")
+    fun observeStudySessionsInRange(
+        startEpochDay: Long,
+        endEpochDay: Long,
+    ): Flow<List<StudySessionEntity>>
+
     @Query("SELECT * FROM study_sessions WHERE id = :id LIMIT 1")
     suspend fun getStudySessionById(id: Long): StudySessionEntity?
 
@@ -46,6 +52,12 @@ interface GrowthDao {
     @Query("SELECT * FROM venture_updates")
     fun observeVentureUpdates(): Flow<List<VentureUpdateEntity>>
 
+    @Query("SELECT * FROM venture_updates WHERE dateEpochDay BETWEEN :startEpochDay AND :endEpochDay")
+    fun observeVentureUpdatesInRange(
+        startEpochDay: Long,
+        endEpochDay: Long,
+    ): Flow<List<VentureUpdateEntity>>
+
     @Query("SELECT * FROM venture_updates WHERE id = :id LIMIT 1")
     suspend fun getVentureUpdateById(id: Long): VentureUpdateEntity?
 
@@ -60,6 +72,19 @@ interface GrowthDao {
 
     @Query("SELECT * FROM cert_talks")
     fun observeCertTalks(): Flow<List<CertTalkEntity>>
+
+    @Query("SELECT * FROM cert_talks WHERE completedDateEpochDay BETWEEN :startEpochDay AND :endEpochDay")
+    fun observeCompletedCertTalksInRange(
+        startEpochDay: Long,
+        endEpochDay: Long,
+    ): Flow<List<CertTalkEntity>>
+
+    @Query(
+        "SELECT EXISTS(SELECT 1 FROM study_sessions WHERE dateEpochDay < :beforeEpochDay) " +
+            "OR EXISTS(SELECT 1 FROM venture_updates WHERE dateEpochDay < :beforeEpochDay) " +
+            "OR EXISTS(SELECT 1 FROM cert_talks WHERE completedDateEpochDay IS NOT NULL AND completedDateEpochDay < :beforeEpochDay)",
+    )
+    fun observeHasGrowthActivityBefore(beforeEpochDay: Long): Flow<Boolean>
 
     @Query("SELECT * FROM cert_talks WHERE id = :id LIMIT 1")
     suspend fun getCertTalkById(id: Long): CertTalkEntity?

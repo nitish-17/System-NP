@@ -13,6 +13,12 @@ interface MovementDao {
     @Query("SELECT * FROM running_sessions WHERE dateEpochDay = :dateEpochDay")
     fun observeRunningSessionsForDate(dateEpochDay: Long): Flow<List<RunningSessionEntity>>
 
+    @Query("SELECT * FROM running_sessions WHERE dateEpochDay BETWEEN :startEpochDay AND :endEpochDay")
+    fun observeRunningSessionsInRange(
+        startEpochDay: Long,
+        endEpochDay: Long,
+    ): Flow<List<RunningSessionEntity>>
+
     @Query("SELECT COUNT(*) FROM running_sessions WHERE dateEpochDay BETWEEN :startEpochDay AND :endEpochDay")
     fun observeRunCountInRange(
         startEpochDay: Long,
@@ -31,6 +37,12 @@ interface MovementDao {
     @Query("SELECT * FROM strength_sessions WHERE dateEpochDay = :dateEpochDay")
     fun observeStrengthSessionsForDate(dateEpochDay: Long): Flow<List<StrengthSessionEntity>>
 
+    @Query("SELECT * FROM strength_sessions WHERE dateEpochDay BETWEEN :startEpochDay AND :endEpochDay")
+    fun observeStrengthSessionsInRange(
+        startEpochDay: Long,
+        endEpochDay: Long,
+    ): Flow<List<StrengthSessionEntity>>
+
     @Upsert
     suspend fun upsertStrengthSession(entity: StrengthSessionEntity)
 
@@ -42,6 +54,19 @@ interface MovementDao {
 
     @Query("SELECT * FROM mobility_sessions WHERE dateEpochDay = :dateEpochDay")
     fun observeMobilitySessionsForDate(dateEpochDay: Long): Flow<List<MobilitySessionEntity>>
+
+    @Query("SELECT * FROM mobility_sessions WHERE dateEpochDay BETWEEN :startEpochDay AND :endEpochDay")
+    fun observeMobilitySessionsInRange(
+        startEpochDay: Long,
+        endEpochDay: Long,
+    ): Flow<List<MobilitySessionEntity>>
+
+    @Query(
+        "SELECT EXISTS(SELECT 1 FROM running_sessions WHERE dateEpochDay < :beforeEpochDay) " +
+            "OR EXISTS(SELECT 1 FROM strength_sessions WHERE dateEpochDay < :beforeEpochDay) " +
+            "OR EXISTS(SELECT 1 FROM mobility_sessions WHERE dateEpochDay < :beforeEpochDay)",
+    )
+    fun observeHasMovementBefore(beforeEpochDay: Long): Flow<Boolean>
 
     @Upsert
     suspend fun upsertMobilitySession(entity: MobilitySessionEntity)

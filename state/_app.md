@@ -12,7 +12,7 @@ System - NP is a local-first Android application designed to evolve organically 
 - [Me](me.md) — Shared personal anchor screen for **Profile Baseline**, **Weight Snapshots**, and **Eyesight Snapshots**.
 - [Food](food.md) — Daily meal log across **Meal Slots**, read-only latest **Weight Snapshot** context from **Me**, and plain-text **AI Report Export**.
 - [Movement](movement.md) — Multi-section **Screen** (**Running**, **Strength**, **Mobility**) with **Weekly Zone-2 Rhythm**, distance/RPE trend graph, and workout/recovery logs.
-- [Dashboard](dashboard.md) — Default **Screen 1** showing overall **Level** / **XP**, **What I Did Today**, **Up Next Today**, and immediate XP reward feedback.
+- [Dashboard](dashboard.md) — Default **Screen 1** showing overall **Level** / **XP**, **What I Did Today**, **Up Next Today**, **Activity History**, and immediate XP reward feedback.
 - [Responsibilities](responsibilities.md) — Multi-section **Screen** (**Today**, **Routines**, **Backlog**) managing one-off **Tasks** and recurring **Routines** with **Time Block** and **Energy Level** context.
 - [Mind & Journal](mind-journal.md) — Multi-section **Screen** (**Journal**, **Principles**, **Writing**) with built-in **Philosophy Presets**, editable **Personal Principles**, and **AI Reflection Export**.
 - [Scratchpad](scratchpad.md) — Lightweight pen-and-paper working-memory **Screen** for timestamped or checkable quick entries, tap edit, long-press **Steps Overlay**, and typed confirmation **Clear All**.
@@ -48,6 +48,7 @@ System - NP is a local-first Android application designed to evolve organically 
 - **Life Bar:** Conditional **Dashboard** progress card shown above **Level** / **XP** when both Date of Birth and Life Expectancy are set in **Me**, displaying `TIME LEFT: - <weeks> weeks` alongside elapsed vs. total weeks.
 - **XP (Experience Points):** Points awarded once per newly created activity record across active **Screens** and deducted if that record is deleted.
 - **What I Did Today:** The read-only chronological feed on **Dashboard** summarizing today's logged records across active **Screens**.
+- **Activity History:** The full-screen read-only overlay opened from **Dashboard** showing day-grouped past records across active **Screens**, filterable by domain and paged incrementally in `7`-day chunks.
 - **Up Next Today:** Lightweight read-only daily cues on **Dashboard** pointing straight to target **Screens** without inline logging forms.
 - **Journal Entry:** A dated reflection note in **Mind & Journal** (**Journal**) capturing a calendar date and reflection text.
 - **Philosophy Preset:** One of the `15` built-in, non-editable, non-removable friction-guide entries organized into `5` themes.

@@ -70,6 +70,58 @@ class FoodPoliciesTest {
             ),
             validSingleDigitHour,
         )
+
+        val validCompactTime =
+            FoodPolicies.validateMealEntryInput(
+                foodTextInput = "Toast",
+                portionNoteInput = "",
+                timeInput = "0830",
+                date = today,
+                slot = MealSlot.BREAKFAST,
+            )
+        assertEquals(
+            MealValidationResult.Valid(
+                date = today,
+                slot = MealSlot.BREAKFAST,
+                foodText = "Toast",
+                portionNote = null,
+                time = LocalTime.of(8, 30),
+            ),
+            validCompactTime,
+        )
+
+        val validMidnight =
+            FoodPolicies.validateMealEntryInput(
+                foodTextInput = "Water",
+                portionNoteInput = "",
+                timeInput = "0000",
+                date = today,
+                slot = MealSlot.SNACK,
+            )
+        assertEquals(LocalTime.of(0, 0), (validMidnight as MealValidationResult.Valid).time)
+
+        val validEndOfDay =
+            FoodPolicies.validateMealEntryInput(
+                foodTextInput = "Tea",
+                portionNoteInput = "",
+                timeInput = "2359",
+                date = today,
+                slot = MealSlot.SNACK,
+            )
+        assertEquals(LocalTime.of(23, 59), (validEndOfDay as MealValidationResult.Valid).time)
+
+        for (invalidCompact in listOf("830", "2500", "0860", "2400")) {
+            val result =
+                FoodPolicies.validateMealEntryInput(
+                    foodTextInput = "Oats",
+                    portionNoteInput = "",
+                    timeInput = invalidCompact,
+                    date = today,
+                    slot = MealSlot.BREAKFAST,
+                )
+            assertTrue(result is MealValidationResult.Invalid)
+            assertEquals("Enter time as HHMM (e.g. 0830).", (result as MealValidationResult.Invalid).timeError)
+        }
     }
 
     @Test

@@ -14,7 +14,7 @@ import com.np.process.domain.food.MealSlot
 import com.np.process.domain.food.MealValidationResult
 import com.np.process.domain.me.MeLoadState
 import com.np.process.domain.me.MeRepository
-import com.np.process.ui.common.formatDisplayTime
+import com.np.process.ui.common.formatCompactTime
 import kotlinx.coroutines.ExperimentalCoroutinesApi
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.SharingStarted
@@ -145,7 +145,7 @@ class FoodViewModel(
             FoodEvent.FillCurrentTime ->
                 updateEditor {
                     it.copy(
-                        timeInput = formatDisplayTime(timeProvider.currentTime()),
+                        timeInput = formatCompactTime(timeProvider.currentTime()),
                         timeError = null,
                         saveError = null,
                     )
@@ -187,7 +187,7 @@ class FoodViewModel(
                         slot = slot,
                         foodTextInput = entry?.foodText.orEmpty(),
                         portionNoteInput = entry?.portionNote.orEmpty(),
-                        timeInput = entry?.time?.let(::formatDisplayTime).orEmpty(),
+                        timeInput = entry?.time?.let(::formatCompactTime).orEmpty(),
                     ),
             )
         }

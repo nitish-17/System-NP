@@ -18,6 +18,9 @@ interface FoodDao {
         endEpochDay: Long,
     ): Flow<List<MealEntryEntity>>
 
+    @Query("SELECT EXISTS(SELECT 1 FROM meal_entries WHERE dateEpochDay < :beforeEpochDay)")
+    fun observeHasMealsBefore(beforeEpochDay: Long): Flow<Boolean>
+
     @Upsert
     suspend fun upsertMealEntry(entity: MealEntryEntity)
 

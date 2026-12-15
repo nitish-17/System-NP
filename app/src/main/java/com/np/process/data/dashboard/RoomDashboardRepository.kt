@@ -25,6 +25,8 @@ import com.np.process.data.people.toDomain
 import com.np.process.data.responsibilities.ResponsibilitiesDao
 import com.np.process.data.responsibilities.toDomain
 import com.np.process.domain.TimeProvider
+import com.np.process.domain.dashboard.DashboardHistoryDomainFilter
+import com.np.process.domain.dashboard.DashboardHistoryLoadState
 import com.np.process.domain.dashboard.DashboardLoadState
 import com.np.process.domain.dashboard.DashboardPolicies
 import com.np.process.domain.dashboard.DashboardRepository
@@ -101,10 +103,25 @@ class RoomDashboardRepository(
 ) : DashboardRepository {
     private val timeProvider = TimeProvider(clock)
     private val retryTrigger = MutableStateFlow(0)
+    private val historyRetryTrigger = MutableStateFlow(0)
+    private val historySource =
+        DashboardHistorySource(
+            meDao = meDao,
+            foodDao = foodDao,
+            movementDao = movementDao,
+            mindDao = mindDao,
+            hobbiesDao = hobbiesDao,
+            responsibilitiesDao = responsibilitiesDao,
+            financesDao = financesDao,
+            growthDao = growthDao,
+            peopleDao = peopleDao,
+            dataStore = dataStore,
+        )
 
     override val dashboardState: Flow<DashboardLoadState> =
-        retryTrigger.flatMapLatest {
-            val today = timeProvider.currentDate()
+        combine(retryTrigger, timeProvider.observeCurrentDate()) { _, today ->
+            today
+        }.flatMapLatest { today ->
             val todayEpochDay = today.toEpochDay()
             val (weekStart, weekEnd) = MovementPolicies.weekBoundsMondayToSunday(today)
 
@@ -344,6 +361,25 @@ class RoomDashboardRepository(
 
     override fun retryLoad() {
         retryTrigger.value += 1
+    }
+
+    override fun observeHistory(
+        chunkCount: Int,
+        filter: DashboardHistoryDomainFilter,
+    ): Flow<DashboardHistoryLoadState> =
+        combine(historyRetryTrigger, timeProvider.observeCurrentDate()) { _, today ->
+            today
+        }.flatMapLatest { today ->
+            historySource.observeHistoryWindow(
+                today = today,
+                chunkCount = chunkCount,
+                filter = filter,
+                zoneId = clock.zone,
+            )
+        }
+
+    override fun retryHistory() {
+        historyRetryTrigger.value += 1
     }
 
     private data class MeAndFoodSnapshot(
