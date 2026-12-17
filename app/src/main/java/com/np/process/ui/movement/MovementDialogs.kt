@@ -26,7 +26,6 @@ import androidx.compose.ui.platform.LocalFocusManager
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.text.input.ImeAction
 import androidx.compose.ui.unit.dp
-import com.np.process.domain.movement.MobilityPreset
 import com.np.process.domain.movement.MovementPolicies
 import com.np.process.domain.movement.MovementQueuePolicies
 import com.np.process.domain.movement.MovementSection
@@ -52,26 +51,12 @@ internal fun MovementEditorHost(
                 existingSession = editor.sessionId?.let { id -> state.runningSessions.find { it.id == id } },
                 onEvent = onEvent,
             )
-        is ActiveMovementEditor.StrengthEditor ->
-            StrengthEditorDialog(
-                editor = editor,
-                today = state.today,
-                existingSession = editor.sessionId?.let { id -> state.strengthSessions.find { it.id == id } },
-                onEvent = onEvent,
-            )
-        is ActiveMovementEditor.MobilityEditor ->
-            MobilityEditorDialog(
-                editor = editor,
-                today = state.today,
-                existingSession = editor.sessionId?.let { id -> state.mobilitySessions.find { it.id == id } },
-                onEvent = onEvent,
-            )
         is ActiveMovementEditor.WeeklyTargetEditor ->
             WeeklyTargetDialog(editor = editor, onEvent = onEvent)
-        is ActiveMovementEditor.WorkoutQueueEditor ->
-            WorkoutQueueEditorDialog(
+        is ActiveMovementEditor.FocusEditor ->
+            FocusEditorDialog(
                 editor = editor,
-                existingItem = editor.itemId?.let { id -> state.workoutQueueItems.find { it.id == id } },
+                existingFocus = editor.focusId?.let { id -> state.focuses.find { it.id == id } },
                 onEvent = onEvent,
             )
     }
@@ -83,29 +68,27 @@ internal fun DeleteMovementDialog(
     onConfirm: () -> Unit,
     onDismiss: () -> Unit,
 ) {
-    val title =
-        if (target is PendingMovementDelete.WorkoutItem) {
-            "Delete workout"
-        } else {
-            "Delete session"
+    when (target) {
+        is PendingMovementDelete.Running -> {
+            val label = "run (${formatDistanceKm(target.session.distanceKm)} on ${formatDisplayDate(target.session.date)})"
+            ProcessConfirmDialog(
+                title = "Delete session",
+                message = "Remove $label?",
+                onConfirm = onConfirm,
+                onDismiss = onDismiss,
+            )
         }
-    val label =
-        when (target) {
-            is PendingMovementDelete.Running ->
-                "run (${formatDistanceKm(target.session.distanceKm)} on ${formatDisplayDate(target.session.date)})"
-            is PendingMovementDelete.Strength ->
-                "\"${target.session.routineLabel}\" (${formatDisplayDate(target.session.date)})"
-            is PendingMovementDelete.Mobility ->
-                "\"${target.session.activityType}\" (${formatDisplayDate(target.session.date)})"
-            is PendingMovementDelete.WorkoutItem ->
-                "\"${target.item.title}\" from ${target.item.section.title} queue"
+        is PendingMovementDelete.Focus -> {
+            ProcessConfirmDialog(
+                title = "Delete focus",
+                message =
+                    "Remove \"${target.focus.name}\" from ${target.focus.section.title}? " +
+                        "Linked Next-Actions, time logs, and earned XP will be kept.",
+                onConfirm = onConfirm,
+                onDismiss = onDismiss,
+            )
         }
-    ProcessConfirmDialog(
-        title = title,
-        message = "Remove $label?",
-        onConfirm = onConfirm,
-        onDismiss = onDismiss,
-    )
+    }
 }
 
 @OptIn(ExperimentalLayoutApi::class)
@@ -149,70 +132,47 @@ private fun WeeklyTargetDialog(
     }
 }
 
-@OptIn(ExperimentalLayoutApi::class)
 @Composable
-private fun WorkoutQueueEditorDialog(
-    editor: ActiveMovementEditor.WorkoutQueueEditor,
-    existingItem: com.np.process.domain.movement.MovementWorkoutItem?,
+private fun FocusEditorDialog(
+    editor: ActiveMovementEditor.FocusEditor,
+    existingFocus: com.np.process.domain.movement.MovementFocus?,
     onEvent: (MovementEvent) -> Unit,
 ) {
-    val focusManager = LocalFocusManager.current
-    val label =
-        if (editor.section == MovementSection.MOBILITY) {
-            "Activity type"
-        } else {
-            "Routine / focus"
+    val placeholderText =
+        when (editor.section) {
+            MovementSection.RUNNING -> "Drills, Strides, Warm-up..."
+            MovementSection.STRENGTH -> "Legs, Push, Pull, Core..."
+            MovementSection.MOBILITY -> "Hips, Spine, Yoga, Shoulders..."
         }
     ProcessFormDialog(
         title =
-            if (editor.itemId == null) {
-                "Add ${editor.section.title} Workout"
+            if (editor.focusId == null) {
+                "Add ${editor.section.title} Focus"
             } else {
-                "Edit ${editor.section.title} Workout"
+                "Rename ${editor.section.title} Focus"
             },
         isSaving = editor.isSaving,
         errorMessage = editor.saveError,
         onDismiss = { onEvent(MovementEvent.CloseEditor) },
-        onConfirm = { onEvent(MovementEvent.SaveWorkoutItem) },
+        onConfirm = { onEvent(MovementEvent.SaveFocus) },
         onDelete =
-            existingItem?.let { item ->
+            existingFocus?.let { focus ->
                 {
                     onEvent(MovementEvent.CloseEditor)
-                    onEvent(MovementEvent.RequestDeleteWorkoutItem(item))
+                    onEvent(MovementEvent.RequestDeleteFocus(focus))
                 }
             },
     ) {
-        if (editor.section == MovementSection.MOBILITY) {
-            FlowRow(
-                horizontalArrangement = Arrangement.spacedBy(ProcessSpacing.sm),
-                verticalArrangement = Arrangement.spacedBy(ProcessSpacing.sm),
-            ) {
-                MobilityPreset.entries.forEach { preset ->
-                    ProcessChip(
-                        label = preset.label,
-                        selected = editor.titleInput.equals(preset.label, ignoreCase = true),
-                        onClick = { onEvent(MovementEvent.UpdateWorkoutTitle(preset.label)) },
-                    )
-                }
-            }
-        }
         OutlinedTextField(
-            value = editor.titleInput,
-            onValueChange = { onEvent(MovementEvent.UpdateWorkoutTitle(it)) },
-            label = { Text(label) },
-            isError = editor.titleError != null,
-            supportingText = editor.titleError?.let { msg -> { Text(msg) } },
+            value = editor.nameInput,
+            onValueChange = { onEvent(MovementEvent.UpdateFocusName(it)) },
+            label = { Text("Focus name") },
+            placeholder = { Text(placeholderText) },
+            isError = editor.nameError != null,
+            supportingText = editor.nameError?.let { msg -> { Text(msg) } },
             singleLine = true,
-            keyboardOptions = KeyboardOptions(imeAction = ImeAction.Next),
-            keyboardActions = KeyboardActions(onNext = { focusManager.moveFocus(FocusDirection.Down) }),
-            modifier = Modifier.fillMaxWidth(),
-        )
-        OutlinedTextField(
-            value = editor.notesInput,
-            onValueChange = { onEvent(MovementEvent.UpdateWorkoutNotes(it)) },
-            label = { Text("Notes / focus (optional)") },
-            minLines = 2,
-            maxLines = 4,
+            keyboardOptions = KeyboardOptions(imeAction = ImeAction.Done),
+            keyboardActions = KeyboardActions(onDone = { onEvent(MovementEvent.SaveFocus) }),
             modifier = Modifier.fillMaxWidth(),
         )
     }

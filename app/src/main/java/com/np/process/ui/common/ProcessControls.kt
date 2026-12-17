@@ -8,10 +8,12 @@ import androidx.compose.foundation.combinedClickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
@@ -25,11 +27,13 @@ import androidx.compose.ui.graphics.Path
 import androidx.compose.ui.graphics.StrokeCap
 import androidx.compose.ui.graphics.StrokeJoin
 import androidx.compose.ui.graphics.drawscope.Stroke
+import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
+import com.np.process.R
 import com.np.process.ui.theme.ProcessSpacing
 import com.np.process.ui.theme.ProcessTokens
 
@@ -102,33 +106,6 @@ fun ProcessCheckbox(
             )
         }
     val shape = if (isCircular) CircleShape else RoundedCornerShape(5.dp)
-    val boxModifier =
-        if (checked) {
-            Modifier
-                .size(20.dp)
-                .background(color = accentColor, shape = shape)
-                .drawWithCache {
-                    val checkPath =
-                        Path().apply {
-                            moveTo(size.width * 0.27f, size.height * 0.52f)
-                            lineTo(size.width * 0.44f, size.height * 0.69f)
-                            lineTo(size.width * 0.74f, size.height * 0.34f)
-                        }
-                    val checkStroke =
-                        Stroke(
-                            width = 2.dp.toPx(),
-                            cap = StrokeCap.Round,
-                            join = StrokeJoin.Round,
-                        )
-                    onDrawBehind {
-                        drawPath(path = checkPath, color = checkColor, style = checkStroke)
-                    }
-                }
-        } else {
-            Modifier
-                .size(20.dp)
-                .border(width = 1.6.dp, color = uncheckedBorder, shape = shape)
-        }
     Box(
         modifier =
             semanticsModifier
@@ -137,7 +114,36 @@ fun ProcessCheckbox(
                 .then(clickModifier),
         contentAlignment = Alignment.Center,
     ) {
-        Box(modifier = boxModifier)
+        Box(
+            modifier = Modifier.size(20.dp),
+            contentAlignment = Alignment.Center,
+        ) {
+            if (checked) {
+                // Vector-backed drawables avoid Android 10 Adreno drawRoundRect drops inside LazyColumn.
+                Icon(
+                    painter =
+                        painterResource(
+                            if (isCircular) R.drawable.ic_checkbox_circle_fill else R.drawable.ic_checkbox_box_fill,
+                        ),
+                    contentDescription = null,
+                    tint = accentColor,
+                    modifier = Modifier.fillMaxSize(),
+                )
+                Icon(
+                    painter = painterResource(R.drawable.ic_checkbox_check),
+                    contentDescription = null,
+                    tint = checkColor,
+                    modifier = Modifier.fillMaxSize(),
+                )
+            } else {
+                Box(
+                    modifier =
+                        Modifier
+                            .fillMaxSize()
+                            .border(width = 1.6.dp, color = uncheckedBorder, shape = shape),
+                )
+            }
+        }
     }
 }
 
@@ -207,52 +213,4 @@ fun ProcessChevron(
                     }
                 },
     )
-}
-
-@Composable
-fun ProcessMoveArrowButton(
-    isUp: Boolean,
-    contentDescription: String,
-    onClick: () -> Unit,
-    modifier: Modifier = Modifier,
-) {
-    val tint = MaterialTheme.colorScheme.onSurfaceVariant
-    Box(
-        modifier =
-            modifier
-                .size(36.dp)
-                .clip(CircleShape)
-                .semantics { this.contentDescription = contentDescription }
-                .clickable(role = Role.Button, onClick = onClick),
-        contentAlignment = Alignment.Center,
-    ) {
-        Box(
-            modifier =
-                Modifier
-                    .size(14.dp)
-                    .drawWithCache {
-                        val path =
-                            Path().apply {
-                                if (isUp) {
-                                    moveTo(size.width * 0.22f, size.height * 0.65f)
-                                    lineTo(size.width * 0.50f, size.height * 0.35f)
-                                    lineTo(size.width * 0.78f, size.height * 0.65f)
-                                } else {
-                                    moveTo(size.width * 0.22f, size.height * 0.35f)
-                                    lineTo(size.width * 0.50f, size.height * 0.65f)
-                                    lineTo(size.width * 0.78f, size.height * 0.35f)
-                                }
-                            }
-                        val stroke =
-                            Stroke(
-                                width = 1.7.dp.toPx(),
-                                cap = StrokeCap.Round,
-                                join = StrokeJoin.Round,
-                            )
-                        onDrawBehind {
-                            drawPath(path = path, color = tint, style = stroke)
-                        }
-                    },
-        )
-    }
 }

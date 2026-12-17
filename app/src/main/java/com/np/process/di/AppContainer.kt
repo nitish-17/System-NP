@@ -11,10 +11,10 @@ import com.np.process.data.finances.RoomFinancesRepository
 import com.np.process.data.food.RoomFoodRepository
 import com.np.process.data.growth.RoomGrowthRepository
 import com.np.process.data.hobbies.RoomHobbiesRepository
-import com.np.process.data.me.RoomMeRepository
 import com.np.process.data.mind.RoomMindRepository
 import com.np.process.data.movement.RoomMovementRepository
 import com.np.process.data.navigation.DataStoreNavigationRepository
+import com.np.process.data.nextactions.RoomNextActionsRepository
 import com.np.process.data.people.RoomPeopleRepository
 import com.np.process.data.processPreferencesDataStore
 import com.np.process.data.responsibilities.RoomResponsibilitiesRepository
@@ -29,10 +29,10 @@ import com.np.process.domain.finances.FinancesRepository
 import com.np.process.domain.food.FoodRepository
 import com.np.process.domain.growth.GrowthRepository
 import com.np.process.domain.hobbies.HobbiesRepository
-import com.np.process.domain.me.MeRepository
 import com.np.process.domain.mind.MindRepository
 import com.np.process.domain.movement.MovementRepository
 import com.np.process.domain.navigation.NavigationRepository
+import com.np.process.domain.nextactions.NextActionsRepository
 import com.np.process.domain.people.PeopleRepository
 import com.np.process.domain.responsibilities.ResponsibilitiesRepository
 import com.np.process.domain.scratchpad.ScratchpadRepository
@@ -91,14 +91,6 @@ class AppContainer(context: Context) {
     val xpRepository: XpRepository
         get() = roomXpRepository
 
-    val meRepository: MeRepository by lazy {
-        RoomMeRepository(
-            dao = database.meDao(),
-            xpRepository = roomXpRepository,
-            clock = clock,
-        )
-    }
-
     val foodRepository: FoodRepository by lazy {
         RoomFoodRepository(
             dao = database.foodDao(),
@@ -114,6 +106,7 @@ class AppContainer(context: Context) {
             dataStore = preferencesDataStore,
             xpRepository = roomXpRepository,
             clock = clock,
+            nextActionsDao = database.nextActionsDao(),
         )
     }
 
@@ -131,8 +124,8 @@ class AppContainer(context: Context) {
             database = database,
             dao = database.hobbiesDao(),
             dataStore = preferencesDataStore,
-            xpRepository = roomXpRepository,
             clock = clock,
+            nextActionsDao = database.nextActionsDao(),
         )
     }
 
@@ -143,6 +136,7 @@ class AppContainer(context: Context) {
             stepsDao = database.stepsDao(),
             xpRepository = roomXpRepository,
             clock = clock,
+            nextActionsDao = database.nextActionsDao(),
         )
     }
 
@@ -160,8 +154,8 @@ class AppContainer(context: Context) {
         RoomGrowthRepository(
             database = database,
             dao = database.growthDao(),
-            xpRepository = roomXpRepository,
             clock = clock,
+            nextActionsDao = database.nextActionsDao(),
         )
     }
 
@@ -181,6 +175,7 @@ class AppContainer(context: Context) {
             stepsDao = database.stepsDao(),
             xpRepository = roomXpRepository,
             clock = clock,
+            nextActionsDao = database.nextActionsDao(),
         )
     }
 
@@ -193,10 +188,18 @@ class AppContainer(context: Context) {
         )
     }
 
+    val nextActionsRepository: NextActionsRepository by lazy {
+        RoomNextActionsRepository(
+            database = database,
+            dao = database.nextActionsDao(),
+            xpRepository = roomXpRepository,
+            clock = clock,
+        )
+    }
+
     val dashboardRepository: DashboardRepository by lazy {
         RoomDashboardRepository(
             xpRepository = xpRepository,
-            meDao = database.meDao(),
             foodDao = database.foodDao(),
             movementDao = database.movementDao(),
             mindDao = database.mindDao(),
@@ -207,6 +210,7 @@ class AppContainer(context: Context) {
             peopleDao = database.peopleDao(),
             dataStore = preferencesDataStore,
             clock = clock,
+            nextActionsDao = database.nextActionsDao(),
         )
     }
 }

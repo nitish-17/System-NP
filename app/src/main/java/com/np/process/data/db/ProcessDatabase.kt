@@ -10,29 +10,22 @@ import com.np.process.data.finances.FinancialAccountEntity
 import com.np.process.data.finances.RecurringBillEntity
 import com.np.process.data.food.FoodDao
 import com.np.process.data.food.MealEntryEntity
-import com.np.process.data.growth.CertTalkEntity
+import com.np.process.data.growth.AdventureFocusEntity
+import com.np.process.data.growth.AdventureSectionEntity
 import com.np.process.data.growth.GrowthDao
-import com.np.process.data.growth.LearningTopicEntity
-import com.np.process.data.growth.StudySessionEntity
-import com.np.process.data.growth.VentureEntity
-import com.np.process.data.growth.VentureUpdateEntity
 import com.np.process.data.hobbies.HobbiesDao
-import com.np.process.data.hobbies.HobbyLessonEntity
-import com.np.process.data.hobbies.HobbyPracticeEntity
+import com.np.process.data.hobbies.HobbyFocusEntity
 import com.np.process.data.hobbies.HobbySectionEntity
-import com.np.process.data.me.EyesightSnapshotEntity
-import com.np.process.data.me.MeDao
-import com.np.process.data.me.ProfileBaselineEntity
-import com.np.process.data.me.WeightSnapshotEntity
 import com.np.process.data.mind.JournalEntryEntity
 import com.np.process.data.mind.MindDao
 import com.np.process.data.mind.PersonalPrincipleEntity
 import com.np.process.data.mind.WritingPieceEntity
-import com.np.process.data.movement.MobilitySessionEntity
 import com.np.process.data.movement.MovementDao
-import com.np.process.data.movement.MovementWorkoutItemEntity
+import com.np.process.data.movement.MovementFocusEntity
 import com.np.process.data.movement.RunningSessionEntity
-import com.np.process.data.movement.StrengthSessionEntity
+import com.np.process.data.nextactions.NextActionEntity
+import com.np.process.data.nextactions.NextActionTimeLogEntity
+import com.np.process.data.nextactions.NextActionsDao
 import com.np.process.data.people.CatchUpLogEntity
 import com.np.process.data.people.OccasionEntity
 import com.np.process.data.people.PeopleDao
@@ -51,21 +44,15 @@ import com.np.process.data.xp.XpProfileEntity
 // Temporary pre-production DB policy (AGENTS.md): bump version and use destructive fallback until migrations are enabled.
 @Database(
     entities = [
-        ProfileBaselineEntity::class,
-        WeightSnapshotEntity::class,
-        EyesightSnapshotEntity::class,
         MealEntryEntity::class,
         RunningSessionEntity::class,
-        StrengthSessionEntity::class,
-        MobilitySessionEntity::class,
-        MovementWorkoutItemEntity::class,
+        MovementFocusEntity::class,
         XpProfileEntity::class,
         JournalEntryEntity::class,
         PersonalPrincipleEntity::class,
         WritingPieceEntity::class,
         HobbySectionEntity::class,
-        HobbyLessonEntity::class,
-        HobbyPracticeEntity::class,
+        HobbyFocusEntity::class,
         ResponsibilityTaskEntity::class,
         ResponsibilityRoutineEntity::class,
         RoutineCompletionEntity::class,
@@ -73,23 +60,20 @@ import com.np.process.data.xp.XpProfileEntity
         BalanceSnapshotEntity::class,
         RecurringBillEntity::class,
         BillPaymentEntity::class,
-        LearningTopicEntity::class,
-        StudySessionEntity::class,
-        VentureEntity::class,
-        VentureUpdateEntity::class,
-        CertTalkEntity::class,
+        AdventureSectionEntity::class,
+        AdventureFocusEntity::class,
         PersonEntity::class,
         CatchUpLogEntity::class,
         OccasionEntity::class,
         ScratchpadEntity::class,
         ItemStepEntity::class,
+        NextActionEntity::class,
+        NextActionTimeLogEntity::class,
     ],
-    version = 3,
+    version = 10,
     exportSchema = true,
 )
 abstract class ProcessDatabase : RoomDatabase() {
-    abstract fun meDao(): MeDao
-
     abstract fun foodDao(): FoodDao
 
     abstract fun movementDao(): MovementDao
@@ -111,6 +95,8 @@ abstract class ProcessDatabase : RoomDatabase() {
     abstract fun scratchpadDao(): ScratchpadDao
 
     abstract fun stepsDao(): StepsDao
+
+    abstract fun nextActionsDao(): NextActionsDao
 
     abstract fun backupDao(): BackupDao
 }

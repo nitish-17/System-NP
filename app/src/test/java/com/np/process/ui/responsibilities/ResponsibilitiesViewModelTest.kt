@@ -80,24 +80,46 @@ class ResponsibilitiesViewModelTest {
             content = viewModel.uiState.value as ResponsibilitiesUiState.Content
             assertEquals(today, content.tasks.first().dueDate)
 
-            // Add daily routine and verify Today filters + completion/undo
+            // Add daily routine and verify Today/Routines/Backlog filters + completion/undo
             viewModel.onEvent(ResponsibilitiesEvent.OpenRoutineEditor())
             viewModel.onEvent(ResponsibilitiesEvent.UpdateRoutineTitle("Morning park"))
             viewModel.onEvent(ResponsibilitiesEvent.UpdateRoutineCadenceKind(RoutineCadenceKind.DAILY))
-            viewModel.onEvent(ResponsibilitiesEvent.UpdateRoutineCategory(ResponsibilityCategory.RECOVERY))
+            viewModel.onEvent(ResponsibilitiesEvent.UpdateRoutineCategory(ResponsibilityCategory.OTHER))
             viewModel.onEvent(ResponsibilitiesEvent.UpdateRoutineTimeBlock(TimeBlock.MORNING))
             viewModel.onEvent(ResponsibilitiesEvent.SaveRoutine)
 
             viewModel.onEvent(ResponsibilitiesEvent.SelectTimeBlockFilter(TimeBlock.EVENING))
+            viewModel.onEvent(ResponsibilitiesEvent.SelectCategoryFilter(ResponsibilityCategory.WORK))
             content = viewModel.uiState.value as ResponsibilitiesUiState.Content
+            assertEquals(ResponsibilityCategory.WORK, content.selectedCategoryFilter)
             assertTrue(
                 ResponsibilitiesPolicies
-                    .todayActiveTasks(content.tasks, today, content.selectedTimeBlockFilter, content.selectedEnergyFilter)
-                    .isEmpty(),
+                    .todayActiveTasks(
+                        content.tasks,
+                        today,
+                        content.selectedTimeBlockFilter,
+                        content.selectedEnergyFilter,
+                        content.selectedCategoryFilter,
+                    ).isEmpty(),
+            )
+            assertTrue(
+                ResponsibilitiesPolicies
+                    .filteredRoutines(
+                        content.routines,
+                        content.selectedTimeBlockFilter,
+                        content.selectedEnergyFilter,
+                        content.selectedCategoryFilter,
+                    ).isEmpty(),
             )
 
-            viewModel.onEvent(ResponsibilitiesEvent.SelectTimeBlockFilter(null))
-            val routine = (viewModel.uiState.value as ResponsibilitiesUiState.Content).routines.first()
+            viewModel.onEvent(ResponsibilitiesEvent.ClearFilters)
+            content = viewModel.uiState.value as ResponsibilitiesUiState.Content
+            assertNull(content.selectedTimeBlockFilter)
+            assertNull(content.selectedEnergyFilter)
+            assertNull(content.selectedCategoryFilter)
+            assertEquals(1, ResponsibilitiesPolicies.filteredRoutines(content.routines).size)
+
+            val routine = content.routines.first()
             viewModel.onEvent(ResponsibilitiesEvent.SetRoutineCompletedToday(routine.id, completed = true))
             content = viewModel.uiState.value as ResponsibilitiesUiState.Content
             assertEquals(1, content.routineCompletions.size)
@@ -311,6 +333,25 @@ private class FakeResponsibilitiesRepository : ResponsibilitiesRepository {
         summary.value = summary.value.copy(routines = current)
         return Result.success(Unit)
     }
+
+    override suspend fun createPromotedRoutine(
+        title: String,
+        cadence: RoutineCadence,
+        category: ResponsibilityCategory,
+        timeBlock: TimeBlock,
+        energyLevel: EnergyLevel,
+        notes: String?,
+        copyStepsFrom: com.np.process.domain.steps.StepTarget?,
+    ): Result<Unit> =
+        upsertRoutine(
+            id = null,
+            title = title,
+            cadence = cadence,
+            category = category,
+            timeBlock = timeBlock,
+            energyLevel = energyLevel,
+            notes = notes,
+        )
 
     override suspend fun setRoutineCompletedToday(
         routineId: RoutineId,

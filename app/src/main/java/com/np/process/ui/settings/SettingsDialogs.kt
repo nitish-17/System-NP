@@ -24,20 +24,32 @@ import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.focus.FocusDirection
+import androidx.compose.ui.platform.LocalFocusManager
 import androidx.compose.ui.text.input.ImeAction
+import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.window.Dialog
 import androidx.compose.ui.window.DialogProperties
 import com.np.process.domain.backup.BackupSummary
+import com.np.process.domain.settings.ProfilePolicies
+import com.np.process.ui.common.ProcessDateFieldRow
+import com.np.process.ui.common.ProcessDatePickerDialog
+import com.np.process.ui.common.ProcessFormDialog
 import com.np.process.ui.common.ProcessGroupedCard
 import com.np.process.ui.common.ProcessInsetDivider
 import com.np.process.ui.common.ProcessMetricRow
 import com.np.process.ui.theme.ProcessSpacing
 import com.np.process.ui.theme.ProcessTokens
 import com.np.process.ui.theme.tabular
+import java.time.LocalDate
 
 // State: state/settings.md#2-capabilities
 @Composable
@@ -155,6 +167,7 @@ internal fun TypedConfirmationDialog(
                     Button(
                         onClick = onConfirm,
                         enabled = confirmEnabled,
+                        shape = MaterialTheme.shapes.small,
                         colors =
                             if (isDestructive) {
                                 ButtonDefaults.buttonColors(
@@ -170,5 +183,107 @@ internal fun TypedConfirmationDialog(
                 }
             }
         }
+    }
+}
+
+@Composable
+internal fun ProfileEditorDialog(
+    dialog: SettingsDialog.EditProfile,
+    today: LocalDate,
+    onDobChange: (LocalDate?) -> Unit,
+    onLifeExpectancyChange: (String) -> Unit,
+    onWeightChange: (String) -> Unit,
+    onConfirm: () -> Unit,
+    onDismiss: () -> Unit,
+) {
+    val focusManager = LocalFocusManager.current
+    var showDobPicker by remember { mutableStateOf(false) }
+    val derivedAge = ProfilePolicies.computeAgeYears(dialog.dateOfBirth, today)
+
+    ProcessFormDialog(
+        title = "Edit Profile",
+        onDismiss = onDismiss,
+        onConfirm = onConfirm,
+        isSaving = dialog.isSaving,
+        errorMessage = dialog.saveError,
+    ) {
+        ProcessDateFieldRow(
+            label = "Date of Birth",
+            date = dialog.dateOfBirth,
+            today = today,
+            onPickDate = { showDobPicker = true },
+            emptyLabel = "Not set (optional)",
+            onClear =
+                if (dialog.dateOfBirth != null) {
+                    { onDobChange(null) }
+                } else {
+                    null
+                },
+        )
+        if (derivedAge != null) {
+            Text(
+                text = "Age: $derivedAge years",
+                style = MaterialTheme.typography.bodySmall.tabular(),
+                color = MaterialTheme.colorScheme.onSurfaceVariant,
+            )
+        }
+        if (dialog.dateOfBirthError != null) {
+            Text(
+                text = dialog.dateOfBirthError,
+                style = MaterialTheme.typography.bodySmall,
+                color = ProcessTokens.colors.danger,
+            )
+        }
+
+        OutlinedTextField(
+            value = dialog.lifeExpectancyInput,
+            onValueChange = onLifeExpectancyChange,
+            label = { Text("Life Expectancy (years)") },
+            placeholder = { Text("e.g. 80") },
+            isError = dialog.lifeExpectancyError != null,
+            supportingText = dialog.lifeExpectancyError?.let { msg -> { Text(msg) } },
+            singleLine = true,
+            keyboardOptions =
+                KeyboardOptions(
+                    keyboardType = KeyboardType.Number,
+                    imeAction = ImeAction.Next,
+                ),
+            keyboardActions =
+                KeyboardActions(
+                    onNext = { focusManager.moveFocus(FocusDirection.Next) },
+                ),
+            modifier = Modifier.fillMaxWidth(),
+        )
+
+        OutlinedTextField(
+            value = dialog.weightInput,
+            onValueChange = onWeightChange,
+            label = { Text("Weight (kg)") },
+            placeholder = { Text("e.g. 72.5") },
+            isError = dialog.weightError != null,
+            supportingText = dialog.weightError?.let { msg -> { Text(msg) } },
+            singleLine = true,
+            keyboardOptions =
+                KeyboardOptions(
+                    keyboardType = KeyboardType.Decimal,
+                    imeAction = ImeAction.Done,
+                ),
+            keyboardActions =
+                KeyboardActions(
+                    onDone = { onConfirm() },
+                ),
+            modifier = Modifier.fillMaxWidth(),
+        )
+    }
+
+    if (showDobPicker) {
+        ProcessDatePickerDialog(
+            initialDate = dialog.dateOfBirth ?: today.minusYears(25),
+            onSelectDate = { picked ->
+                showDobPicker = false
+                onDobChange(picked)
+            },
+            onDismiss = { showDobPicker = false },
+        )
     }
 }

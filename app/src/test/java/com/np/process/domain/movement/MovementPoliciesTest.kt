@@ -63,6 +63,39 @@ class MovementPoliciesTest {
     }
 
     @Test
+    fun sameDateRuns_sortByCreationOrderEvenAfterEarlierRunIsEdited() {
+        val sameDate = LocalDate.of(2026, 12, 17)
+        val morningRunEditedLater =
+            RunningSession(
+                id = RunningSessionId(1),
+                date = sameDate,
+                distanceKm = DistanceKm(5.0),
+                durationMinutes = DurationMinutes(30),
+                rpe = RpeScore(6),
+                notes = "Edited notes",
+                updatedAtEpochMillis = 9000L,
+                createdAtEpochMillis = 1000L,
+            )
+        val eveningRun =
+            RunningSession(
+                id = RunningSessionId(2),
+                date = sameDate,
+                distanceKm = DistanceKm(6.0),
+                durationMinutes = DurationMinutes(35),
+                rpe = RpeScore(7),
+                notes = null,
+                updatedAtEpochMillis = 5000L,
+                createdAtEpochMillis = 5000L,
+            )
+
+        val sortedHistory = MovementPolicies.sortRunningSessions(listOf(morningRunEditedLater, eveningRun))
+        assertEquals(listOf(RunningSessionId(2), RunningSessionId(1)), sortedHistory.map { it.id })
+
+        val trend = MovementPolicies.runningTrendPoints(listOf(morningRunEditedLater, eveningRun))
+        assertEquals(listOf(RunningSessionId(1), RunningSessionId(2)), trend.map { it.id })
+    }
+
+    @Test
     fun normalizeTrendValue_scalesMinToZeroMaxToOneAndFlatSeriesToHalf() {
         assertEquals(0f, MovementPolicies.normalizeTrendValue(4.0, min = 4.0, max = 5.0), 0.0001f)
         assertEquals(1f, MovementPolicies.normalizeTrendValue(5.0, min = 4.0, max = 5.0), 0.0001f)
@@ -71,7 +104,53 @@ class MovementPoliciesTest {
     }
 
     @Test
-    fun validateInputs_enforcesRunningStrengthAndMobilityRules() {
+    fun paceAndBandedTrendNormalization_computeFormatAndSeparateFlatOrCorrelatedSeries() {
+        assertEquals(6.0, MovementPolicies.computePaceMinPerKm(30, 5.0), 0.0001)
+        assertEquals(0.0, MovementPolicies.computePaceMinPerKm(30, 0.0), 0.0001)
+        assertEquals("5:30 /km", MovementPolicies.formatPaceMinPerKm(5.5))
+        assertEquals("6:00 /km", MovementPolicies.formatPaceMinPerKm(6.0))
+
+        // Faster pace (smaller min/km) maps higher inside Pace band [0.15..0.91]
+        assertEquals(
+            0.91f,
+            MovementPolicies.normalizeTrendValueInBand(5.0, 5.0, 7.0, MovementPolicies.TREND_BAND_PACE, invert = true),
+            0.0001f,
+        )
+        assertEquals(
+            0.15f,
+            MovementPolicies.normalizeTrendValueInBand(7.0, 5.0, 7.0, MovementPolicies.TREND_BAND_PACE, invert = true),
+            0.0001f,
+        )
+
+        // Flat series land at distinct vertical centers so lines do not overlap
+        val flatDist = MovementPolicies.normalizeTrendValueInBand(5.0, 5.0, 5.0, MovementPolicies.TREND_BAND_DISTANCE)
+        val flatPace =
+            MovementPolicies.normalizeTrendValueInBand(6.0, 6.0, 6.0, MovementPolicies.TREND_BAND_PACE, invert = true)
+        val flatDur = MovementPolicies.normalizeTrendValueInBand(30.0, 30.0, 30.0, MovementPolicies.TREND_BAND_DURATION)
+        val flatRpe = MovementPolicies.normalizeTrendValueInBand(6.0, 6.0, 6.0, MovementPolicies.TREND_BAND_RPE)
+        assertEquals(0.50f, flatDist, 0.0001f)
+        assertEquals(0.53f, flatPace, 0.0001f)
+        assertEquals(0.46f, flatDur, 0.0001f)
+        assertEquals(0.16f, flatRpe, 0.0001f)
+
+        // Duration span is strictly smaller than RPE span
+        val durSpan = MovementPolicies.TREND_BAND_DURATION.maxFrac - MovementPolicies.TREND_BAND_DURATION.minFrac
+        val rpeSpan = MovementPolicies.TREND_BAND_RPE.maxFrac - MovementPolicies.TREND_BAND_RPE.minFrac
+        assertTrue(durSpan < rpeSpan)
+        assertEquals(
+            0.37f,
+            MovementPolicies.normalizeTrendValueInBand(30.0, 30.0, 90.0, MovementPolicies.TREND_BAND_DURATION),
+            0.0001f,
+        )
+        assertEquals(
+            0.55f,
+            MovementPolicies.normalizeTrendValueInBand(90.0, 30.0, 90.0, MovementPolicies.TREND_BAND_DURATION),
+            0.0001f,
+        )
+    }
+
+    @Test
+    fun validateInputs_enforcesRunningAndFocusRules() {
         val today = LocalDate.of(2026, 12, 2)
 
         // Running: invalid distance, duration, RPE
@@ -94,28 +173,27 @@ class MovementPoliciesTest {
             goodRun,
         )
 
-        // Strength: routine required, notes and RPE optional
-        assertTrue(MovementPolicies.validateStrengthInput(today, "   ", "", null) is StrengthValidationResult.Invalid)
-        val goodStrength = MovementPolicies.validateStrengthInput(today, " Push ", "  ", null)
-        assertEquals(
-            StrengthValidationResult.Valid(
-                date = today,
-                routineLabel = "Push",
-                notes = null,
-                rpe = null,
-            ),
-            goodStrength,
-        )
+        val existing =
+            listOf(
+                MovementFocus(MovementFocusId(1), MovementSection.STRENGTH, "Legs", sortOrder = 1, updatedAtEpochMillis = 10L),
+                MovementFocus(MovementFocusId(2), MovementSection.STRENGTH, "Push", sortOrder = 0, updatedAtEpochMillis = 20L),
+                MovementFocus(MovementFocusId(3), MovementSection.MOBILITY, "Hips", sortOrder = 0, updatedAtEpochMillis = 30L),
+            )
 
-        // Mobility: activity required, duration optional positive
-        assertTrue(MovementPolicies.validateMobilityInput(today, "", "20", "") is MobilityValidationResult.Invalid)
-        assertTrue(MovementPolicies.validateMobilityInput(today, "Yoga", "-5", "") is MobilityValidationResult.Invalid)
-        val goodMobility = MovementPolicies.validateMobilityInput(today, " Tai Chi ", "", " Park ")
-        assertTrue(goodMobility is MobilityValidationResult.Valid)
-        val validMobility = goodMobility as MobilityValidationResult.Valid
-        assertEquals("Tai Chi", validMobility.activityType)
-        assertNull(validMobility.durationMinutes)
-        assertEquals("Park", validMobility.notes)
+        assertTrue(MovementPolicies.validateFocusName("   ", MovementSection.STRENGTH, existing) is MovementFocusValidationResult.Invalid)
+        assertTrue(MovementPolicies.validateFocusName("legs", MovementSection.STRENGTH, existing) is MovementFocusValidationResult.Invalid)
+        assertTrue(
+            MovementPolicies.validateFocusName("  Hips ", MovementSection.STRENGTH, existing)
+                is MovementFocusValidationResult.Valid,
+        )
+        assertEquals(
+            MovementFocusValidationResult.Valid("Legs"),
+            MovementPolicies.validateFocusName(" Legs ", MovementSection.STRENGTH, existing, excludingId = MovementFocusId(1)),
+        )
+        assertEquals(
+            listOf(MovementFocusId(2), MovementFocusId(1)),
+            MovementPolicies.focusesForSection(existing, MovementSection.STRENGTH).map { it.id },
+        )
     }
 
     private fun run(

@@ -23,7 +23,7 @@ class XpPoliciesTest {
         assertEquals(975L, noLevelUp.newTotalXp)
         assertEquals(1, noLevelUp.newLevel)
 
-        val leveledUp = XpPolicies.evaluateReward(950L, XpActivityType.MOBILITY_SESSION)
+        val leveledUp = XpPolicies.evaluateReward(950L, XpActivityType.WRITING_PIECE)
         assertTrue(leveledUp.leveledUp)
         assertEquals(50, leveledUp.xpEarned)
         assertEquals(1000L, leveledUp.newTotalXp)

@@ -12,17 +12,17 @@ import com.np.process.data.growth.GrowthDao
 import com.np.process.data.growth.toDomain
 import com.np.process.data.hobbies.HobbiesDao
 import com.np.process.data.hobbies.toDomain
-import com.np.process.data.me.MeDao
-import com.np.process.data.me.toDomain
 import com.np.process.data.mind.MindDao
 import com.np.process.data.mind.toDomain
 import com.np.process.data.movement.MovementDao
 import com.np.process.data.movement.MovementPreferences
 import com.np.process.data.movement.toDomain
+import com.np.process.data.nextactions.NextActionsDao
 import com.np.process.data.people.PeopleDao
 import com.np.process.data.people.toDomain
 import com.np.process.data.responsibilities.ResponsibilitiesDao
 import com.np.process.data.responsibilities.toDomain
+import com.np.process.data.settings.DataStoreSettingsRepository
 import com.np.process.domain.TimeProvider
 import com.np.process.domain.dashboard.DashboardHistoryDomainFilter
 import com.np.process.domain.dashboard.DashboardHistoryLoadState
@@ -39,29 +39,25 @@ import com.np.process.domain.finances.FinancialAccountId
 import com.np.process.domain.finances.RecurringBill
 import com.np.process.domain.finances.RecurringBillId
 import com.np.process.domain.food.MealEntry
-import com.np.process.domain.growth.CertTalkItem
-import com.np.process.domain.growth.GrowthCueRecommendation
-import com.np.process.domain.growth.GrowthPolicies
-import com.np.process.domain.growth.GrowthSummary
-import com.np.process.domain.growth.StudySession
-import com.np.process.domain.growth.Venture
-import com.np.process.domain.growth.VentureId
-import com.np.process.domain.growth.VentureUpdate
+import com.np.process.domain.growth.AdventureFocus
+import com.np.process.domain.growth.AdventureFocusId
+import com.np.process.domain.growth.AdventureSection
 import com.np.process.domain.hobbies.HobbyId
-import com.np.process.domain.hobbies.HobbyLesson
-import com.np.process.domain.hobbies.HobbyPracticeSession
+import com.np.process.domain.hobbies.HobbyFocus
+import com.np.process.domain.hobbies.HobbyFocusId
 import com.np.process.domain.hobbies.HobbySection
-import com.np.process.domain.me.EyesightSnapshot
-import com.np.process.domain.me.MePolicies
-import com.np.process.domain.me.ProfileBaseline
-import com.np.process.domain.me.WeightSnapshot
 import com.np.process.domain.mind.JournalEntry
 import com.np.process.domain.mind.WritingPiece
 import com.np.process.domain.movement.MovementPolicies
 import com.np.process.domain.movement.MovementQueuePolicies
-import com.np.process.domain.movement.MovementWorkoutItem
+import com.np.process.domain.movement.MovementSection
+import com.np.process.domain.movement.RunningSession
 import com.np.process.domain.movement.WeeklyRhythmProgress
 import com.np.process.domain.movement.WeeklyZone2Progress
+import com.np.process.domain.nextactions.NextActionId
+import com.np.process.domain.nextactions.NextActionItem
+import com.np.process.domain.nextactions.NextActionParentType
+import com.np.process.domain.nextactions.NextActionTimeLog
 import com.np.process.domain.people.CatchUpLog
 import com.np.process.domain.people.PeopleCueRecommendation
 import com.np.process.domain.people.PeoplePolicies
@@ -73,6 +69,8 @@ import com.np.process.domain.responsibilities.ResponsibilitiesSummary
 import com.np.process.domain.responsibilities.ResponsibilityRoutine
 import com.np.process.domain.responsibilities.ResponsibilityTask
 import com.np.process.domain.responsibilities.RoutineCompletion
+import com.np.process.domain.settings.ProfileBaseline
+import com.np.process.domain.settings.ProfilePolicies
 import com.np.process.domain.xp.XpPolicies
 import com.np.process.domain.xp.XpRepository
 import kotlinx.coroutines.Dispatchers
@@ -86,13 +84,14 @@ import kotlinx.coroutines.flow.flowOn
 import kotlinx.coroutines.flow.onStart
 import java.io.IOException
 import java.time.Clock
-import java.time.DayOfWeek
+import java.time.LocalDate
+import kotlinx.coroutines.flow.flowOf
+import kotlinx.coroutines.flow.map
 
 // State: state/dashboard.md#3-capabilities
 @OptIn(ExperimentalCoroutinesApi::class)
 class RoomDashboardRepository(
     private val xpRepository: XpRepository,
-    private val meDao: MeDao,
     private val foodDao: FoodDao,
     private val movementDao: MovementDao,
     private val mindDao: MindDao,
@@ -103,22 +102,21 @@ class RoomDashboardRepository(
     private val peopleDao: PeopleDao,
     private val dataStore: DataStore<Preferences>,
     private val clock: Clock,
+    private val nextActionsDao: NextActionsDao? = null,
 ) : DashboardRepository {
     private val timeProvider = TimeProvider(clock)
     private val retryTrigger = MutableStateFlow(0)
     private val historyRetryTrigger = MutableStateFlow(0)
     private val historySource =
         DashboardHistorySource(
-            meDao = meDao,
             foodDao = foodDao,
             movementDao = movementDao,
             mindDao = mindDao,
-            hobbiesDao = hobbiesDao,
             responsibilitiesDao = responsibilitiesDao,
             financesDao = financesDao,
-            growthDao = growthDao,
             peopleDao = peopleDao,
             dataStore = dataStore,
+            nextActionsDao = nextActionsDao,
         )
 
     override val dashboardState: Flow<DashboardLoadState> =
@@ -129,32 +127,18 @@ class RoomDashboardRepository(
             val (weekStart, weekEnd) = MovementPolicies.weekBoundsMondayToSunday(today)
 
             val todayMovementFlow =
-                combine(
-                    movementDao.observeRunningSessionsForDate(todayEpochDay),
-                    movementDao.observeStrengthSessionsForDate(todayEpochDay),
-                    movementDao.observeMobilitySessionsForDate(todayEpochDay),
-                ) { runs, strength, mobility ->
-                    Triple(
-                        runs.map { it.toDomain() },
-                        strength.map { it.toDomain() },
-                        mobility.map { it.toDomain() },
-                    )
-                }
+                movementDao
+                    .observeRunningSessionsForDate(todayEpochDay)
+                    .map { runs -> runs.map { it.toDomain() } }
 
-            val todayMeAndFoodFlow =
+            val todayFoodAndProfileFlow =
                 combine(
                     foodDao.observeMealsForDate(todayEpochDay),
-                    meDao.observeWeightSnapshotsForDate(todayEpochDay),
-                    meDao.observeEyesightSnapshotsForDate(todayEpochDay),
-                    meDao.observeLatestWeightSnapshot(),
-                    meDao.observeProfileBaseline(),
-                ) { meals, weights, eyesights, latestWeight, baselineEntity ->
-                    MeAndFoodSnapshot(
+                    dataStore.data.map(DataStoreSettingsRepository::readProfileBaseline),
+                ) { meals, baseline ->
+                    FoodAndProfileSnapshot(
                         meals = meals.map { it.toDomain() },
-                        weights = weights.map { it.toDomain() },
-                        eyesights = eyesights.map { it.toDomain() },
-                        hasWeightSnapshot = latestWeight != null,
-                        baseline = baselineEntity?.toDomain() ?: ProfileBaseline(),
+                        baseline = baseline,
                     )
                 }
 
@@ -163,26 +147,37 @@ class RoomDashboardRepository(
                     mindDao.observeJournalForDate(todayEpochDay),
                     mindDao.observeWritingForDate(todayEpochDay),
                     hobbiesDao.observeSections(),
-                    hobbiesDao.observePracticesForDate(todayEpochDay),
-                    hobbiesDao.observePendingLessons(),
-                ) { journal, writing, sectionEntities, practices, pendingLessons ->
+                    hobbiesDao.observeFocuses(),
+                ) { journal, writing, sectionEntities, focusEntities ->
                     MindAndHobbiesSnapshot(
                         journals = journal.map { it.toDomain() },
                         writings = writing.map { it.toDomain() },
                         hobbySections = sectionEntities.map { it.toDomain() },
-                        hobbyPractices = practices.map { it.toDomain() },
-                        pendingHobbyLessons = pendingLessons.map { it.toDomain() },
+                        hobbyFocuses = focusEntities.map { it.toDomain() },
                     )
                 }
+
+            val completedMovementWeekFlow =
+                nextActionsDao?.observeCompletedEntitiesInRange(weekStart.toEpochDay(), weekEnd.toEpochDay())
+                    ?: flowOf(emptyList())
 
             val movementWeeklyFlow =
                 combine(
                     movementDao.observeRunCountInRange(weekStart.toEpochDay(), weekEnd.toEpochDay()),
-                    movementDao.observeStrengthCountInRange(weekStart.toEpochDay(), weekEnd.toEpochDay()),
-                    movementDao.observeMobilityCountInRange(weekStart.toEpochDay(), weekEnd.toEpochDay()),
-                    movementDao.observePendingWorkoutQueueItems(),
+                    movementDao.observeFocuses(),
+                    completedMovementWeekFlow,
                     MovementPreferences.observeSettings(dataStore),
-                ) { runsThisWeek, strengthThisWeek, mobilityThisWeek, pendingWorkouts, settings ->
+                ) { runsThisWeek, focusEntities, completedInWeek, settings ->
+                    val focusSectionById = focusEntities.associate { it.id to it.sectionName }
+                    fun completedDatesFor(section: MovementSection): List<LocalDate> =
+                        completedInWeek
+                            .filter {
+                                it.parentTypeName == NextActionParentType.MOVEMENT_FOCUS.name &&
+                                    focusSectionById[it.parentId] == section.name
+                            }
+                            .mapNotNull { it.completedDateEpochDay?.let(LocalDate::ofEpochDay) }
+                    val strengthDates = completedDatesFor(MovementSection.STRENGTH)
+                    val mobilityDates = completedDatesFor(MovementSection.MOBILITY)
                     MovementWeeklySnapshot(
                         weeklyZone2Progress =
                             WeeklyZone2Progress(
@@ -193,22 +188,21 @@ class RoomDashboardRepository(
                                 nextOnDate = MovementQueuePolicies.activeNextOnDate(settings.runningNextOnDate, today),
                             ),
                         weeklyStrengthProgress =
-                            WeeklyRhythmProgress(
-                                completedThisWeek = strengthThisWeek,
-                                targetPerWeek = MovementQueuePolicies.clampOptionalWeeklyTarget(settings.strengthTarget),
-                                weekStart = weekStart,
-                                weekEnd = weekEnd,
-                                nextOnDate = MovementQueuePolicies.activeNextOnDate(settings.strengthNextOnDate, today),
+                            MovementQueuePolicies.computeWeeklyRhythmProgress(
+                                sessionDates = strengthDates,
+                                today = today,
+                                targetPerWeek = settings.strengthTarget,
+                                nextOnDate = settings.strengthNextOnDate,
                             ),
                         weeklyMobilityProgress =
-                            WeeklyRhythmProgress(
-                                completedThisWeek = mobilityThisWeek,
-                                targetPerWeek = MovementQueuePolicies.clampOptionalWeeklyTarget(settings.mobilityTarget),
-                                weekStart = weekStart,
-                                weekEnd = weekEnd,
-                                nextOnDate = MovementQueuePolicies.activeNextOnDate(settings.mobilityNextOnDate, today),
+                            MovementQueuePolicies.computeWeeklyRhythmProgress(
+                                sessionDates = mobilityDates,
+                                today = today,
+                                targetPerWeek = settings.mobilityTarget,
+                                nextOnDate = settings.mobilityNextOnDate,
                             ),
-                        pendingWorkouts = pendingWorkouts.map { it.toDomain() },
+                        hasStrengthToday = strengthDates.any { it == today },
+                        hasMobilityToday = mobilityDates.any { it == today },
                     )
                 }
 
@@ -263,26 +257,12 @@ class RoomDashboardRepository(
 
             val growthFlow =
                 combine(
-                    growthDao.observeTopics(),
-                    growthDao.observeStudySessions(),
-                    growthDao.observeVentures(),
-                    growthDao.observeVentureUpdates(),
-                    growthDao.observeCertTalks(),
-                ) { topicEntities, sessionEntities, ventureEntities, updateEntities, certEntities ->
-                    val summary =
-                        GrowthSummary(
-                            topics = topicEntities.map { it.toDomain() },
-                            studySessions = sessionEntities.map { it.toDomain() },
-                            ventures = ventureEntities.map { it.toDomain() },
-                            ventureUpdates = updateEntities.map { it.toDomain() },
-                            certTalks = certEntities.map { it.toDomain() },
-                        )
+                    growthDao.observeSections(),
+                    growthDao.observeFocuses(),
+                ) { sectionEntities, focusEntities ->
                     GrowthTodaySnapshot(
-                        studySessionsToday = summary.studySessions.filter { it.date == today },
-                        venturesById = summary.ventures.associateBy { it.id },
-                        ventureUpdatesToday = summary.ventureUpdates.filter { it.date == today },
-                        certTalksCompletedToday = summary.certTalks.filter { it.completedOnDate == today },
-                        cueRecommendation = GrowthPolicies.growthCueRecommendation(summary, today),
+                        adventureSections = sectionEntities.map { it.toDomain() },
+                        adventureFocuses = focusEntities.map { it.toDomain() },
                     )
                 }
 
@@ -305,9 +285,47 @@ class RoomDashboardRepository(
                     )
                 }
 
+            val nextActionsFlow =
+                if (nextActionsDao == null) {
+                    kotlinx.coroutines.flow.flowOf(NextActionsTodaySnapshot())
+                } else {
+                    combine(
+                        nextActionsDao.observeActiveQueue(),
+                        nextActionsDao.observeAllEntities(),
+                        nextActionsDao.observeTimeLogsForDate(todayEpochDay),
+                        nextActionsDao.observeCompletedEntitiesForDate(todayEpochDay),
+                    ) { activeQueue, allEntities, logsToday, completedToday ->
+                        val itemsById = allEntities.map { it.toDomain() }.associateBy { it.id }
+                        val domainLogs = logsToday.map { it.toDomain() }
+                        val loggedIdsToday = domainLogs.mapTo(HashSet()) { it.nextActionId }
+                        val zeroMinDone =
+                            completedToday
+                                .map { it.toDomain() }
+                                .filter { it.id !in loggedIdsToday }
+                        val completedHobbyFocusIds =
+                            completedToday
+                                .filter { it.parentTypeName == NextActionParentType.HOBBY_FOCUS.name }
+                                .mapNotNull { it.parentId?.let(::HobbyFocusId) }
+                                .toSet()
+                        val completedAdventureFocusIds =
+                            completedToday
+                                .filter { it.parentTypeName == NextActionParentType.ADVENTURE_FOCUS.name }
+                                .mapNotNull { it.parentId?.let(::AdventureFocusId) }
+                                .toSet()
+                        NextActionsTodaySnapshot(
+                            activeQueue = activeQueue.map { it.toDomain() },
+                            itemsById = itemsById,
+                            timeLogsToday = domainLogs,
+                            zeroMinCompletedToday = zeroMinDone,
+                            completedHobbyFocusIdsToday = completedHobbyFocusIds,
+                            completedAdventureFocusIdsToday = completedAdventureFocusIds,
+                        )
+                    }
+                }
+
             val weeklyRespAndPeopleFlow =
-                combine(weeklyAndResponsibilitiesFlow, peopleFlow) { weeklyAndResp, peopleToday ->
-                    weeklyAndResp to peopleToday
+                combine(weeklyAndResponsibilitiesFlow, peopleFlow, nextActionsFlow) { weeklyAndResp, peopleToday, nextActionsToday ->
+                    Triple(weeklyAndResp, peopleToday, nextActionsToday)
                 }
 
             val movementAndFinancesAndGrowthFlow =
@@ -318,24 +336,18 @@ class RoomDashboardRepository(
             combine(
                 xpRepository.totalXpFlow,
                 movementAndFinancesAndGrowthFlow,
-                todayMeAndFoodFlow,
+                todayFoodAndProfileFlow,
                 todayMindAndHobbiesFlow,
                 weeklyRespAndPeopleFlow,
-            ) { totalXp, (movementToday, financesToday, growthToday), meAndFoodToday, mindHobbies, (weeklyAndResp, peopleToday) ->
+            ) { totalXp, (movementToday, financesToday, growthToday), foodAndProfileToday, mindHobbies, (weeklyAndResp, peopleToday, nextActionsToday) ->
                 val feed =
                     DashboardPolicies.buildTodayFeed(
                         today = today,
                         zoneId = clock.zone,
-                        runningSessions = movementToday.first,
-                        strengthSessions = movementToday.second,
-                        mobilitySessions = movementToday.third,
-                        mealEntries = meAndFoodToday.meals,
-                        weightSnapshots = meAndFoodToday.weights,
-                        eyesightSnapshots = meAndFoodToday.eyesights,
+                        runningSessions = movementToday,
+                        mealEntries = foodAndProfileToday.meals,
                         journalEntries = mindHobbies.journals,
                         writingPieces = mindHobbies.writings,
-                        hobbySectionsById = mindHobbies.hobbySections.associateBy { it.id },
-                        hobbyPractices = mindHobbies.hobbyPractices,
                         completedTasksToday = weeklyAndResp.completedTasksToday,
                         completedRoutinesToday = weeklyAndResp.completedRoutinesToday,
                         financeCurrency = financesToday.currency,
@@ -343,12 +355,11 @@ class RoomDashboardRepository(
                         balanceSnapshotsToday = financesToday.snapshotsToday,
                         financeBillsById = financesToday.billsById,
                         billPaymentsToday = financesToday.paymentsToday,
-                        studySessionsToday = growthToday.studySessionsToday,
-                        venturesById = growthToday.venturesById,
-                        ventureUpdatesToday = growthToday.ventureUpdatesToday,
-                        certTalksCompletedToday = growthToday.certTalksCompletedToday,
                         peopleById = peopleToday.peopleById,
                         catchUpsToday = peopleToday.catchUpsToday,
+                        nextActionsById = nextActionsToday.itemsById,
+                        nextActionTimeLogsToday = nextActionsToday.timeLogsToday,
+                        nextActionsZeroMinCompletedToday = nextActionsToday.zeroMinCompletedToday,
                     )
                 val cues =
                     DashboardPolicies.buildUpNextCues(
@@ -357,25 +368,26 @@ class RoomDashboardRepository(
                         weeklyZone2Progress = weeklyAndResp.movementWeekly.weeklyZone2Progress,
                         weeklyStrengthProgress = weeklyAndResp.movementWeekly.weeklyStrengthProgress,
                         weeklyMobilityProgress = weeklyAndResp.movementWeekly.weeklyMobilityProgress,
-                        todayRunsCount = movementToday.first.size,
-                        todayStrengthCount = movementToday.second.size,
-                        todayMobilityCount = movementToday.third.size,
-                        pendingMovementWorkouts = weeklyAndResp.movementWeekly.pendingWorkouts,
-                        todayMeals = meAndFoodToday.meals,
+                        todayRunsCount = movementToday.size,
+                        todayStrengthCount = if (weeklyAndResp.movementWeekly.hasStrengthToday) 1 else 0,
+                        todayMobilityCount = if (weeklyAndResp.movementWeekly.hasMobilityToday) 1 else 0,
+                        todayMeals = foodAndProfileToday.meals,
                         todayJournalCount = mindHobbies.journals.size,
-                        hasWeightSnapshot = meAndFoodToday.hasWeightSnapshot,
                         hobbySections = mindHobbies.hobbySections,
-                        todayHobbyPractices = mindHobbies.hobbyPractices,
-                        pendingHobbyLessons = mindHobbies.pendingHobbyLessons,
+                        hobbyFocuses = mindHobbies.hobbyFocuses,
+                        completedHobbyFocusIdsToday = nextActionsToday.completedHobbyFocusIdsToday,
                         remainingResponsibilitiesCount = weeklyAndResp.remainingResponsibilitiesCount,
                         dueSoonUnpaidBillsCount = financesToday.dueSoonUnpaidBillsCount,
-                        growthCueRecommendation = growthToday.cueRecommendation,
+                        adventureSections = growthToday.adventureSections,
+                        adventureFocuses = growthToday.adventureFocuses,
+                        completedAdventureFocusIdsToday = nextActionsToday.completedAdventureFocusIdsToday,
                         peopleCueRecommendation = peopleToday.cueRecommendation,
+                        activeNextActions = nextActionsToday.activeQueue,
                     )
                 val lifeProgress =
-                    MePolicies.computeLifeProgress(
-                        dateOfBirth = meAndFoodToday.baseline.dateOfBirth,
-                        lifeExpectancyYears = meAndFoodToday.baseline.lifeExpectancyYears,
+                    ProfilePolicies.computeLifeProgress(
+                        dateOfBirth = foodAndProfileToday.baseline.dateOfBirth,
+                        lifeExpectancyYears = foodAndProfileToday.baseline.lifeExpectancyYears,
                         today = today,
                     )
                 DashboardLoadState.Loaded(
@@ -421,11 +433,8 @@ class RoomDashboardRepository(
         historyRetryTrigger.value += 1
     }
 
-    private data class MeAndFoodSnapshot(
+    private data class FoodAndProfileSnapshot(
         val meals: List<MealEntry>,
-        val weights: List<WeightSnapshot>,
-        val eyesights: List<EyesightSnapshot>,
-        val hasWeightSnapshot: Boolean,
         val baseline: ProfileBaseline,
     )
 
@@ -433,15 +442,15 @@ class RoomDashboardRepository(
         val journals: List<JournalEntry>,
         val writings: List<WritingPiece>,
         val hobbySections: List<HobbySection>,
-        val hobbyPractices: List<HobbyPracticeSession>,
-        val pendingHobbyLessons: List<HobbyLesson>,
+        val hobbyFocuses: List<HobbyFocus>,
     )
 
     private data class MovementWeeklySnapshot(
         val weeklyZone2Progress: WeeklyZone2Progress,
         val weeklyStrengthProgress: WeeklyRhythmProgress,
         val weeklyMobilityProgress: WeeklyRhythmProgress,
-        val pendingWorkouts: List<MovementWorkoutItem>,
+        val hasStrengthToday: Boolean,
+        val hasMobilityToday: Boolean,
     )
 
     private data class WeeklyAndResponsibilitiesSnapshot(
@@ -461,16 +470,22 @@ class RoomDashboardRepository(
     )
 
     private data class GrowthTodaySnapshot(
-        val studySessionsToday: List<StudySession>,
-        val venturesById: Map<VentureId, Venture>,
-        val ventureUpdatesToday: List<VentureUpdate>,
-        val certTalksCompletedToday: List<CertTalkItem>,
-        val cueRecommendation: GrowthCueRecommendation?,
+        val adventureSections: List<AdventureSection>,
+        val adventureFocuses: List<AdventureFocus>,
     )
 
     private data class PeopleTodaySnapshot(
         val peopleById: Map<PersonId, PersonRecord>,
         val catchUpsToday: List<CatchUpLog>,
         val cueRecommendation: PeopleCueRecommendation?,
+    )
+
+    private data class NextActionsTodaySnapshot(
+        val activeQueue: List<NextActionItem> = emptyList(),
+        val itemsById: Map<NextActionId, NextActionItem> = emptyMap(),
+        val timeLogsToday: List<NextActionTimeLog> = emptyList(),
+        val zeroMinCompletedToday: List<NextActionItem> = emptyList(),
+        val completedHobbyFocusIdsToday: Set<HobbyFocusId> = emptySet(),
+        val completedAdventureFocusIdsToday: Set<AdventureFocusId> = emptySet(),
     )
 }

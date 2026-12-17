@@ -5,17 +5,27 @@ import com.np.process.domain.hobbies.HobbiesLoadState
 import com.np.process.domain.hobbies.HobbiesPolicies
 import com.np.process.domain.hobbies.HobbiesRepository
 import com.np.process.domain.hobbies.HobbiesSummary
+import com.np.process.domain.hobbies.HobbyFocus
+import com.np.process.domain.hobbies.HobbyFocusId
+import com.np.process.domain.hobbies.HobbyFocusValidationResult
 import com.np.process.domain.hobbies.HobbyId
-import com.np.process.domain.hobbies.HobbyLesson
-import com.np.process.domain.hobbies.HobbyLessonId
-import com.np.process.domain.hobbies.HobbyPracticeId
-import com.np.process.domain.hobbies.HobbyPracticeSession
 import com.np.process.domain.hobbies.HobbySection
-import com.np.process.domain.hobbies.PracticeMinutes
+import com.np.process.domain.nextactions.NextActionEstimate
+import com.np.process.domain.nextactions.NextActionHistoryLoadState
+import com.np.process.domain.nextactions.NextActionId
+import com.np.process.domain.nextactions.NextActionItem
+import com.np.process.domain.nextactions.NextActionParentItems
+import com.np.process.domain.nextactions.NextActionParentRef
+import com.np.process.domain.nextactions.NextActionParentStats
+import com.np.process.domain.nextactions.NextActionParentType
+import com.np.process.domain.nextactions.NextActionsParentLoadState
+import com.np.process.domain.nextactions.NextActionsQueueLoadState
+import com.np.process.domain.nextactions.NextActionsRepository
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.ExperimentalCoroutinesApi
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.MutableStateFlow
+import kotlinx.coroutines.flow.flowOf
 import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.test.UnconfinedTestDispatcher
@@ -74,13 +84,13 @@ class HobbiesViewModelTest {
             assertNotNull(duplicateEditor.nameError)
 
             // Valid new hobby starts with zero weekdays selected and emits selection effect
-            viewModel.onEvent(HobbiesEvent.UpdateHobbyName("Game"))
+            viewModel.onEvent(HobbiesEvent.UpdateHobbyName("Photography"))
             viewModel.onEvent(HobbiesEvent.SaveHobby)
             content = viewModel.uiState.value as HobbiesUiState.Content
             assertNull(content.activeEditor)
-            val gameSection = content.sections.first { it.name == "Game" }
-            assertTrue(gameSection.scheduleDays.isEmpty())
-            assertEquals(listOf(HobbiesEffect.SelectSection(gameSection.sectionId)), emittedEffects)
+            val customSection = content.sections.first { it.name == "Photography" }
+            assertTrue(customSection.scheduleDays.isEmpty())
+            assertEquals(listOf(HobbiesEffect.SelectSection(customSection.sectionId)), emittedEffects)
 
             // Rename Music -> Guitar
             val musicSection = content.sections.first { it.name == "Music" }
@@ -90,115 +100,141 @@ class HobbiesViewModelTest {
             content = viewModel.uiState.value as HobbiesUiState.Content
             assertTrue(content.sections.any { it.id == musicSection.id && it.name == "Guitar" })
 
-            // Add lesson and practice to Game, then delete Game -> removes its lessons & practices too
-            viewModel.onEvent(HobbiesEvent.OpenLessonEditor(gameSection))
-            viewModel.onEvent(HobbiesEvent.UpdateLessonTitle("Hollow Knight"))
-            viewModel.onEvent(HobbiesEvent.SaveLesson)
-            viewModel.onEvent(HobbiesEvent.OpenPracticeEditor(gameSection))
-            viewModel.onEvent(HobbiesEvent.UpdatePracticeDuration("30"))
-            viewModel.onEvent(HobbiesEvent.SavePractice)
-
+            // Add a focus to Photography, then delete Photography -> removes its focuses cleanly
+            viewModel.onEvent(HobbiesEvent.OpenFocusEditor(customSection))
+            viewModel.onEvent(HobbiesEvent.UpdateFocusName("Portraits"))
+            viewModel.onEvent(HobbiesEvent.SaveFocus)
             content = viewModel.uiState.value as HobbiesUiState.Content
-            assertEquals(1, content.lessons.count { it.hobbyId == gameSection.id })
-            assertEquals(1, content.practiceSessions.count { it.hobbyId == gameSection.id })
+            assertEquals(1, content.focuses.count { it.hobbyId == customSection.id })
 
-            viewModel.onEvent(HobbiesEvent.RequestDeleteHobby(gameSection))
+            viewModel.onEvent(HobbiesEvent.RequestDeleteHobby(customSection))
             viewModel.onEvent(HobbiesEvent.ConfirmDelete)
             content = viewModel.uiState.value as HobbiesUiState.Content
-            assertTrue(content.sections.none { it.id == gameSection.id })
-            assertTrue(content.lessons.none { it.hobbyId == gameSection.id })
-            assertTrue(content.practiceSessions.none { it.hobbyId == gameSection.id })
+            assertTrue(content.sections.none { it.id == customSection.id })
+            assertTrue(content.focuses.none { it.hobbyId == customSection.id })
         }
 
     @Test
-    fun schedulesLessonsCompleteAdvanceAndReopen_behaveAccordingToSpec() =
+    fun focusCrudAndPracticeScheduleAndNextActions_updateSelectionAndErrorPreservation() =
         runTest {
             val repo = FakeHobbiesRepository()
-            val viewModel = HobbiesViewModel(repo, TimeProvider(fixedClock))
+            val nextActionsRepo = FakeHobbiesNextActionsRepository()
+            val viewModel = HobbiesViewModel(repo, TimeProvider(fixedClock), nextActionsRepo)
             backgroundScope.launch(UnconfinedTestDispatcher(testScheduler)) {
                 viewModel.uiState.collect {}
             }
 
             var content = viewModel.uiState.value as HobbiesUiState.Content
             val music = content.sections.first { it.name == "Music" }
+            assertTrue(content.focuses.isEmpty())
 
             // Toggle Monday off for Music
             viewModel.onEvent(HobbiesEvent.TogglePracticeDay(music.id, DayOfWeek.MONDAY))
             content = viewModel.uiState.value as HobbiesUiState.Content
-            val updatedMusic = content.sections.first { it.id == music.id }
-            assertEquals(setOf(DayOfWeek.WEDNESDAY, DayOfWeek.FRIDAY), updatedMusic.scheduleDays)
+            assertEquals(
+                setOf(DayOfWeek.THURSDAY),
+                content.sections.first { it.id == music.id }.scheduleDays,
+            )
 
-            // Add two lessons and move the second one to top
-            viewModel.onEvent(HobbiesEvent.OpenLessonEditor(updatedMusic))
-            viewModel.onEvent(HobbiesEvent.UpdateLessonTitle("Scales"))
-            viewModel.onEvent(HobbiesEvent.SaveLesson)
-
-            viewModel.onEvent(HobbiesEvent.OpenLessonEditor(updatedMusic))
-            viewModel.onEvent(HobbiesEvent.UpdateLessonTitle("Arpeggios"))
-            viewModel.onEvent(HobbiesEvent.SaveLesson)
-
+            // Add two focus sub-tabs and verify latest created focus is auto-selected
+            viewModel.onEvent(HobbiesEvent.OpenFocusEditor(music))
+            viewModel.onEvent(HobbiesEvent.UpdateFocusName("Scales"))
+            viewModel.onEvent(HobbiesEvent.SaveFocus)
             content = viewModel.uiState.value as HobbiesUiState.Content
-            val arpeggios = content.lessons.first { it.title == "Arpeggios" }
-            viewModel.onEvent(HobbiesEvent.MoveLessonUp(music.id, arpeggios.id))
+            val scalesFocus = content.focuses.single { it.name == "Scales" }
+            assertEquals(scalesFocus.id, content.selectedFocusIds[music.id])
 
+            // Duplicate focus in same hobby shows validation error
+            viewModel.onEvent(HobbiesEvent.OpenFocusEditor(music))
+            viewModel.onEvent(HobbiesEvent.UpdateFocusName(" scales "))
+            viewModel.onEvent(HobbiesEvent.SaveFocus)
             content = viewModel.uiState.value as HobbiesUiState.Content
-            assertEquals("Arpeggios", HobbiesPolicies.currentLessonFor(content.lessons, music.id)?.title)
+            assertNotNull((content.activeEditor as ActiveHobbyEditor.FocusEditor).nameError)
 
-            // Complete & Advance marks lesson done, advances to Scales, and logs Practice Session for Today
-            viewModel.onEvent(HobbiesEvent.CompleteAndAdvanceLesson(arpeggios.id))
-            content = viewModel.uiState.value as HobbiesUiState.Content
-            assertEquals("Scales", HobbiesPolicies.currentLessonFor(content.lessons, music.id)?.title)
-            assertEquals(1, HobbiesPolicies.completedHistoryFor(content.lessons, music.id).size)
-            assertEquals(1, content.practiceSessions.size)
-            assertEquals(LocalDate.of(2026, 12, 8), content.practiceSessions.first().date)
-            assertEquals("Arpeggios", content.practiceSessions.first().lessonTitle)
-
-            // Reopen restores lesson to queue without deleting the logged practice session
-            viewModel.onEvent(HobbiesEvent.ReopenLesson(arpeggios.id))
-            content = viewModel.uiState.value as HobbiesUiState.Content
-            assertTrue(HobbiesPolicies.completedHistoryFor(content.lessons, music.id).isEmpty())
-            assertEquals(2, HobbiesPolicies.activeQueueFor(content.lessons, music.id).size)
-            assertEquals(1, content.practiceSessions.size)
-        }
-
-    @Test
-    fun standalonePracticeCrudAndSaveFailure_preserveEditorInput() =
-        runTest {
-            val repo = FakeHobbiesRepository()
-            val viewModel = HobbiesViewModel(repo, TimeProvider(fixedClock))
-            backgroundScope.launch(UnconfinedTestDispatcher(testScheduler)) {
-                viewModel.uiState.collect {}
-            }
-
-            var content = viewModel.uiState.value as HobbiesUiState.Content
-            val art = content.sections.first { it.name == "Art" }
-
-            // Invalid duration keeps editor open with validation error
-            viewModel.onEvent(HobbiesEvent.OpenPracticeEditor(art))
-            viewModel.onEvent(HobbiesEvent.UpdatePracticeDuration("-5"))
-            viewModel.onEvent(HobbiesEvent.SavePractice)
-            content = viewModel.uiState.value as HobbiesUiState.Content
-            val invalidEditor = content.activeEditor as ActiveHobbyEditor.PracticeEditor
-            assertNotNull(invalidEditor.durationError)
-
-            // Fix duration and fail write -> editor remains open with saveError
+            // Save failure keeps editor open with saveError and user input
             repo.failWrites = true
-            viewModel.onEvent(HobbiesEvent.UpdatePracticeDuration("45"))
-            viewModel.onEvent(HobbiesEvent.UpdatePracticeLessonTitle("Contour drawing"))
-            viewModel.onEvent(HobbiesEvent.SavePractice)
+            viewModel.onEvent(HobbiesEvent.UpdateFocusName("Ear Training"))
+            viewModel.onEvent(HobbiesEvent.SaveFocus)
             content = viewModel.uiState.value as HobbiesUiState.Content
-            val failedEditor = content.activeEditor as ActiveHobbyEditor.PracticeEditor
-            assertEquals("Contour drawing", failedEditor.lessonTitleInput)
+            val failedEditor = content.activeEditor as ActiveHobbyEditor.FocusEditor
+            assertEquals("Ear Training", failedEditor.nameInput)
             assertNotNull(failedEditor.saveError)
 
-            // Retry write -> saves and closes editor
             repo.failWrites = false
-            viewModel.onEvent(HobbiesEvent.SavePractice)
+            viewModel.onEvent(HobbiesEvent.SaveFocus)
             content = viewModel.uiState.value as HobbiesUiState.Content
             assertNull(content.activeEditor)
-            assertEquals(1, content.practiceSessions.size)
-            assertEquals(PracticeMinutes(45), content.practiceSessions.first().durationMinutes)
+            val earTraining = content.focuses.single { it.name == "Ear Training" }
+            assertEquals(earTraining.id, content.selectedFocusIds[music.id])
+
+            // Select Scales and attach queued & completed Next-Actions
+            viewModel.onEvent(HobbiesEvent.SelectFocus(music.id, scalesFocus.id))
+            nextActionsRepo.emitItems(
+                mapOf(
+                    scalesFocus.id.value to
+                        NextActionParentItems(
+                            queued =
+                                listOf(
+                                    hobbyNextAction(
+                                        id = 1L,
+                                        focusId = scalesFocus.id,
+                                        action = "Practice Dorian mode",
+                                        completedDate = null,
+                                        queuePos = 1,
+                                    ),
+                                ),
+                            completed =
+                                listOf(
+                                    hobbyNextAction(
+                                        id = 2L,
+                                        focusId = scalesFocus.id,
+                                        action = "Major pentatonic warm-up",
+                                        completedDate = LocalDate.of(2026, 12, 8),
+                                        queuePos = null,
+                                    ),
+                                ),
+                        ),
+                ),
+            )
+            content = viewModel.uiState.value as HobbiesUiState.Content
+            val focusItems = content.focusNextActionsByFocusId[scalesFocus.id.value]!!
+            assertEquals(1, focusItems.queued.size)
+            assertEquals(1, focusItems.completed.size)
+
+            // Rename and delete focus
+            viewModel.onEvent(HobbiesEvent.OpenFocusEditor(music, scalesFocus))
+            viewModel.onEvent(HobbiesEvent.UpdateFocusName("Modes"))
+            viewModel.onEvent(HobbiesEvent.SaveFocus)
+            content = viewModel.uiState.value as HobbiesUiState.Content
+            val renamed = content.focuses.single { it.id == scalesFocus.id }
+            assertEquals("Modes", renamed.name)
+
+            viewModel.onEvent(HobbiesEvent.RequestDeleteFocus(renamed, music.name))
+            viewModel.onEvent(HobbiesEvent.ConfirmDelete)
+            content = viewModel.uiState.value as HobbiesUiState.Content
+            assertTrue(content.focuses.none { it.id == renamed.id })
         }
+
+    private fun hobbyNextAction(
+        id: Long,
+        focusId: HobbyFocusId,
+        action: String,
+        completedDate: LocalDate?,
+        queuePos: Int?,
+    ) = NextActionItem(
+        id = NextActionId(id),
+        action = action,
+        successCriteria = "Clean tempo",
+        estimate = NextActionEstimate.MIN_30,
+        parent = NextActionParentRef(NextActionParentType.HOBBY_FOCUS, focusId.value),
+        parentSnapshotTitle = "Music · Scales",
+        queuePosition = queuePos,
+        timeLogs = emptyList(),
+        completedDate = completedDate,
+        completedAtEpochMillis = completedDate?.let { 1_000L },
+        createdAtEpochMillis = 100L,
+        updatedAtEpochMillis = 100L,
+    )
 }
 
 private class FakeHobbiesRepository : HobbiesRepository {
@@ -221,12 +257,18 @@ private class FakeHobbiesRepository : HobbiesRepository {
                             sortOrder = 1,
                             updatedAtEpochMillis = 100L,
                         ),
+                        HobbySection(
+                            id = HobbyId(3),
+                            name = "Game",
+                            scheduleDays = HobbySection.DEFAULT_GAME_DAYS,
+                            sortOrder = 2,
+                            updatedAtEpochMillis = 100L,
+                        ),
                     ),
             ),
         )
-    private var nextSectionId = 3L
-    private var nextLessonId = 1L
-    private var nextPracticeId = 1L
+    private var nextSectionId = 4L
+    private var nextFocusId = 1L
     var failWrites = false
 
     override val hobbiesState: Flow<HobbiesLoadState> =
@@ -273,8 +315,7 @@ private class FakeHobbiesRepository : HobbiesRepository {
         summary.value =
             summary.value.copy(
                 sections = summary.value.sections.filterNot { it.id == id },
-                lessons = summary.value.lessons.filterNot { it.hobbyId == id },
-                practiceSessions = summary.value.practiceSessions.filterNot { it.hobbyId == id },
+                focuses = summary.value.focuses.filterNot { it.hobbyId == id },
             )
         return Result.success(Unit)
     }
@@ -299,151 +340,122 @@ private class FakeHobbiesRepository : HobbiesRepository {
         return Result.success(Unit)
     }
 
-    override suspend fun upsertLesson(
-        id: HobbyLessonId?,
+    override suspend fun createFocus(
         hobbyId: HobbyId,
-        title: String,
-        notes: String?,
-    ): Result<Unit> {
+        name: String,
+    ): Result<HobbyFocusId> {
         if (failWrites) return Result.failure(IOException("disk error"))
-        val current = summary.value.lessons.toMutableList()
-        if (id == null) {
-            val nextOrder = (HobbiesPolicies.activeQueueFor(current, hobbyId).maxOfOrNull { it.sortOrder } ?: -1) + 1
-            current +=
-                HobbyLesson(
-                    id = HobbyLessonId(nextLessonId++),
-                    hobbyId = hobbyId,
-                    title = title,
-                    notes = notes,
-                    isCompleted = false,
-                    sortOrder = nextOrder,
-                    completedAtEpochMillis = null,
-                    updatedAtEpochMillis = 1_000L + nextLessonId,
-                )
-        } else {
-            val idx = current.indexOfFirst { it.id == id }
-            if (idx >= 0) {
-                current[idx] = current[idx].copy(title = title, notes = notes, updatedAtEpochMillis = 2_000L)
-            }
+        val hobby = summary.value.sections.firstOrNull { it.id == hobbyId }
+            ?: return Result.failure(IllegalArgumentException("Unknown hobby"))
+        val validation = HobbiesPolicies.validateFocusName(name, hobbyId, hobby.name, summary.value.focuses)
+        if (validation is HobbyFocusValidationResult.Invalid) {
+            return Result.failure(IllegalArgumentException(validation.nameError))
         }
-        summary.value = summary.value.copy(lessons = current)
-        return Result.success(Unit)
-    }
-
-    override suspend fun deleteLesson(id: HobbyLessonId): Result<Unit> {
-        if (failWrites) return Result.failure(IOException("disk error"))
-        summary.value = summary.value.copy(lessons = summary.value.lessons.filterNot { it.id == id })
-        return Result.success(Unit)
-    }
-
-    override suspend fun moveLessonUp(
-        hobbyId: HobbyId,
-        id: HobbyLessonId,
-    ): Result<Unit> {
-        val reordered = HobbiesPolicies.moveLessonUp(summary.value.lessons, hobbyId, id)
-        val byId = reordered.associateBy { it.id }
-        summary.value = summary.value.copy(lessons = summary.value.lessons.map { byId[it.id] ?: it })
-        return Result.success(Unit)
-    }
-
-    override suspend fun moveLessonDown(
-        hobbyId: HobbyId,
-        id: HobbyLessonId,
-    ): Result<Unit> {
-        val reordered = HobbiesPolicies.moveLessonDown(summary.value.lessons, hobbyId, id)
-        val byId = reordered.associateBy { it.id }
-        summary.value = summary.value.copy(lessons = summary.value.lessons.map { byId[it.id] ?: it })
-        return Result.success(Unit)
-    }
-
-    override suspend fun completeAndAdvanceLesson(
-        id: HobbyLessonId,
-        today: LocalDate,
-    ): Result<Unit> {
-        if (failWrites) return Result.failure(IOException("disk error"))
-        val target = summary.value.lessons.firstOrNull { it.id == id } ?: return Result.success(Unit)
-        val updatedLessons =
-            summary.value.lessons.map {
-                if (it.id == id) it.copy(isCompleted = true, completedAtEpochMillis = 5_000L, updatedAtEpochMillis = 5_000L) else it
-            }
-        val practice =
-            HobbyPracticeSession(
-                id = HobbyPracticeId(nextPracticeId++),
-                hobbyId = target.hobbyId,
-                date = today,
-                durationMinutes = null,
-                lessonTitle = target.title,
-                notes = null,
-                updatedAtEpochMillis = 5_000L,
-            )
+        val id = HobbyFocusId(nextFocusId++)
+        val nextOrder = (summary.value.focuses.filter { it.hobbyId == hobbyId }.maxOfOrNull { it.sortOrder } ?: -1) + 1
         summary.value =
             summary.value.copy(
-                lessons = updatedLessons,
-                practiceSessions = summary.value.practiceSessions + practice,
+                focuses =
+                    summary.value.focuses +
+                        HobbyFocus(
+                            id = id,
+                            hobbyId = hobbyId,
+                            name = (validation as HobbyFocusValidationResult.Valid).name,
+                            sortOrder = nextOrder,
+                            updatedAtEpochMillis = 900L,
+                        ),
             )
-        return Result.success(Unit)
+        return Result.success(id)
     }
 
-    override suspend fun reopenLesson(id: HobbyLessonId): Result<Unit> {
+    override suspend fun renameFocus(
+        id: HobbyFocusId,
+        name: String,
+    ): Result<Unit> {
         if (failWrites) return Result.failure(IOException("disk error"))
-        val target = summary.value.lessons.firstOrNull { it.id == id } ?: return Result.success(Unit)
-        val nextOrder =
-            (HobbiesPolicies.activeQueueFor(summary.value.lessons, target.hobbyId).maxOfOrNull { it.sortOrder } ?: -1) + 1
         summary.value =
             summary.value.copy(
-                lessons =
-                    summary.value.lessons.map {
-                        if (it.id == id) {
-                            it.copy(isCompleted = false, sortOrder = nextOrder, completedAtEpochMillis = null, updatedAtEpochMillis = 6_000L)
-                        } else {
-                            it
-                        }
+                focuses =
+                    summary.value.focuses.map {
+                        if (it.id == id) it.copy(name = name, updatedAtEpochMillis = 950L) else it
                     },
             )
         return Result.success(Unit)
     }
 
-    override suspend fun upsertPracticeSession(
-        id: HobbyPracticeId?,
-        hobbyId: HobbyId,
-        date: LocalDate,
-        durationMinutes: PracticeMinutes?,
-        lessonTitle: String?,
-        notes: String?,
-    ): Result<Unit> {
+    override suspend fun deleteFocus(id: HobbyFocusId): Result<Unit> {
         if (failWrites) return Result.failure(IOException("disk error"))
-        val current = summary.value.practiceSessions.toMutableList()
-        if (id == null) {
-            current +=
-                HobbyPracticeSession(
-                    id = HobbyPracticeId(nextPracticeId++),
-                    hobbyId = hobbyId,
-                    date = date,
-                    durationMinutes = durationMinutes,
-                    lessonTitle = lessonTitle,
-                    notes = notes,
-                    updatedAtEpochMillis = 7_000L + nextPracticeId,
-                )
-        } else {
-            val idx = current.indexOfFirst { it.id == id }
-            if (idx >= 0) {
-                current[idx] =
-                    current[idx].copy(
-                        date = date,
-                        durationMinutes = durationMinutes,
-                        lessonTitle = lessonTitle,
-                        notes = notes,
-                        updatedAtEpochMillis = 8_000L,
-                    )
-            }
-        }
-        summary.value = summary.value.copy(practiceSessions = current)
+        summary.value =
+            summary.value.copy(focuses = summary.value.focuses.filterNot { it.id == id })
         return Result.success(Unit)
+    }
+}
+
+private class FakeHobbiesNextActionsRepository : NextActionsRepository {
+    private val items = MutableStateFlow<Map<Long, NextActionParentItems>>(emptyMap())
+
+    fun emitItems(map: Map<Long, NextActionParentItems>) {
+        items.value = map
     }
 
-    override suspend fun deletePracticeSession(id: HobbyPracticeId): Result<Unit> {
-        if (failWrites) return Result.failure(IOException("disk error"))
-        summary.value = summary.value.copy(practiceSessions = summary.value.practiceSessions.filterNot { it.id == id })
-        return Result.success(Unit)
-    }
+    override val activeQueueState: Flow<NextActionsQueueLoadState> = flowOf(NextActionsQueueLoadState.Loading)
+
+    override fun retryQueueLoad() = Unit
+
+    override fun observeHistoryWindow(
+        today: LocalDate,
+        chunkCount: Int,
+    ): Flow<NextActionHistoryLoadState> = flowOf(NextActionHistoryLoadState.Loading)
+
+    override fun retryHistoryLoad() = Unit
+
+    override fun observeForParent(parent: NextActionParentRef): Flow<NextActionsParentLoadState> =
+        flowOf(NextActionsParentLoadState.Loading)
+
+    override fun observeItemsByParentType(parentType: NextActionParentType): Flow<Map<Long, NextActionParentItems>> =
+        items
+
+    override fun observeParentStats(parentType: NextActionParentType): Flow<Map<Long, NextActionParentStats>> =
+        flowOf(emptyMap())
+
+    override fun retryParentLoad() = Unit
+
+    override suspend fun createNextAction(
+        action: String,
+        successCriteria: String,
+        estimate: NextActionEstimate,
+        parent: NextActionParentRef?,
+        parentSnapshotTitle: String?,
+        targetPosition1Based: Int?,
+    ): Result<Unit> = error("unused")
+
+    override suspend fun updateNextAction(
+        id: NextActionId,
+        action: String,
+        successCriteria: String,
+        estimate: NextActionEstimate,
+    ): Result<Unit> = error("unused")
+
+    override suspend fun moveToPosition(
+        id: NextActionId,
+        targetPosition1Based: Int,
+    ): Result<Unit> = error("unused")
+
+    override suspend fun moveByDelta(
+        id: NextActionId,
+        moveUp: Boolean,
+    ): Result<Unit> = error("unused")
+
+    override suspend fun logPartialAndRequeue(
+        id: NextActionId,
+        minutes: Int,
+        targetPosition1Based: Int?,
+    ): Result<Unit> = error("unused")
+
+    override suspend fun completeHeadAction(
+        id: NextActionId,
+        finalMinutes: Int,
+    ): Result<Unit> = error("unused")
+
+    override suspend fun deleteNextAction(id: NextActionId): Result<Unit> = error("unused")
 }

@@ -1,30 +1,24 @@
 package com.np.process.ui.dashboard
 
-import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
-import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
-import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
-import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.rememberScrollState
-import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.draw.clip
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import com.np.process.domain.dashboard.DashboardActivityItem
 import com.np.process.domain.dashboard.DashboardCue
-import com.np.process.domain.me.LifeProgress
+import com.np.process.domain.settings.LifeProgress
 import com.np.process.domain.navigation.ScreenId
 import com.np.process.domain.navigation.SectionId
 import com.np.process.domain.xp.LevelProgress
@@ -32,19 +26,15 @@ import com.np.process.ui.common.ProcessChevron
 import com.np.process.ui.common.ProcessEmptyState
 import com.np.process.ui.common.ProcessErrorState
 import com.np.process.ui.common.ProcessGroupedCard
-import com.np.process.ui.common.ProcessHeroCard
 import com.np.process.ui.common.ProcessInsetDivider
 import com.np.process.ui.common.ProcessListRow
 import com.np.process.ui.common.ProcessLoadingState
-import com.np.process.ui.common.ProcessProgressBar
 import com.np.process.ui.common.ProcessSectionHeader
 import com.np.process.ui.common.ProcessStatusPill
 import com.np.process.ui.common.ProcessTone
 import com.np.process.ui.common.formatDisplayTime
-import com.np.process.ui.common.formatGroupedLong
 import com.np.process.ui.theme.ProcessSpacing
 import com.np.process.ui.theme.ProcessTokens
-import com.np.process.ui.theme.tabular
 
 // State: state/dashboard.md#4-screen-states
 @Composable
@@ -123,87 +113,6 @@ private fun DashboardBody(
             onOpenHistory = onOpenHistory,
         )
     }
-}
-
-@Composable
-private fun LifeProgressCard(lifeProgress: LifeProgress) {
-    val ratio =
-        (lifeProgress.elapsedWeeks.toFloat() / lifeProgress.totalWeeks.coerceAtLeast(1L).toFloat())
-            .coerceIn(0f, 1f)
-    ProcessGroupedCard(contentPadding = PaddingValues(ProcessSpacing.cardPadding)) {
-        Column(verticalArrangement = Arrangement.spacedBy(ProcessSpacing.sm)) {
-            Row(
-                modifier = Modifier.fillMaxWidth(),
-                horizontalArrangement = Arrangement.SpaceBetween,
-                verticalAlignment = Alignment.CenterVertically,
-            ) {
-                Text(
-                    text = "Life Progress",
-                    style = MaterialTheme.typography.titleSmall,
-                    color = MaterialTheme.colorScheme.onSurfaceVariant,
-                    maxLines = 1,
-                    overflow = TextOverflow.Ellipsis,
-                    modifier = Modifier.weight(1f),
-                )
-                Text(
-                    text = "${lifeProgress.lifeExpectancyYears} yrs",
-                    style = ProcessTokens.textStyles.labelTabular.tabular(),
-                    color = MaterialTheme.colorScheme.onSurfaceVariant,
-                    maxLines = 1,
-                )
-            }
-            Row(
-                modifier = Modifier.fillMaxWidth(),
-                horizontalArrangement = Arrangement.spacedBy(4.dp),
-            ) {
-                repeat(LifeProgress.DAYS_PER_WEEK) { index ->
-                    val isActive = index < lifeProgress.activeDaysInWeek
-                    Box(
-                        modifier =
-                            Modifier
-                                .weight(1f)
-                                .height(6.dp)
-                                .clip(CircleShape)
-                                .background(
-                                    if (isActive) {
-                                        MaterialTheme.colorScheme.primary
-                                    } else {
-                                        MaterialTheme.colorScheme.surfaceContainerHigh
-                                    },
-                                ),
-                    )
-                }
-            }
-            Text(
-                text = "${formatGroupedLong(lifeProgress.elapsedWeeks)} / ${formatGroupedLong(lifeProgress.totalWeeks)} wks",
-                style = ProcessTokens.textStyles.heroMetric,
-                color = MaterialTheme.colorScheme.onSurface,
-                maxLines = 1,
-                overflow = TextOverflow.Ellipsis,
-            )
-            ProcessProgressBar(progress = { ratio })
-            Text(
-                text = "TIME LEFT: - ${formatGroupedLong(lifeProgress.remainingWeeks)} weeks",
-                style = ProcessTokens.textStyles.bodyTabular,
-                color = MaterialTheme.colorScheme.primary,
-                maxLines = 2,
-                overflow = TextOverflow.Ellipsis,
-            )
-        }
-    }
-}
-
-@Composable
-private fun LevelProgressCard(levelProgress: LevelProgress) {
-    val ratio =
-        (levelProgress.xpIntoCurrentLevel.toFloat() / levelProgress.xpPerLevel.toFloat()).coerceIn(0f, 1f)
-    ProcessHeroCard(
-        title = "Overall Progress",
-        primaryValue = "Level ${levelProgress.level}",
-        trailingLabel = "${levelProgress.totalXp} XP total",
-        supportingText = "${levelProgress.xpIntoCurrentLevel} / ${levelProgress.xpPerLevel} XP to Level ${levelProgress.level + 1}",
-        progress = { ratio },
-    )
 }
 
 @Composable

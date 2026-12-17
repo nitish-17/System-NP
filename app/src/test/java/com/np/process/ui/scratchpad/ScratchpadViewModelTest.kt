@@ -148,7 +148,7 @@ class ScratchpadViewModelTest {
         }
 
     @Test
-    fun logToResponsibilities_copiesEntryAndStepCountKeepsOriginalAndHandlesSaveError() =
+    fun moveToBacklog_copiesEntryAndStepCountDeletesOriginalAndHandlesSaveError() =
         runTest {
             val scratchRepo = FakeScratchpadRepository()
             val respRepo = FakePromotionResponsibilitiesRepository()
@@ -170,34 +170,72 @@ class ScratchpadViewModelTest {
             val picker = state.promotionDialog as TaskPromotionDialogState.DestinationPicker
             assertEquals(2, picker.stepCount)
 
-            vm.onEvent(ScratchpadEvent.SelectLogDestination(TaskPromotionDestination.COMPLETED_TASK))
+            vm.onEvent(ScratchpadEvent.SelectLogDestination(TaskPromotionDestination.BACKLOG))
             state = vm.uiState.value as ScratchpadUiState.Content
             val form = state.promotionDialog as TaskPromotionDialogState.TaskForm
             assertEquals("Submit invoice", form.titleInput)
             assertEquals("Check GST number", form.notesInput)
-            assertTrue(form.markCompleted)
+            assertNull(form.date)
             assertEquals(2, form.stepCount)
 
-            // Save error preserves form inputs
+            // Save error preserves form inputs and keeps original entry intact
             respRepo.failWrites = true
-            vm.onEvent(ScratchpadEvent.SavePromotionTask)
+            vm.onEvent(ScratchpadEvent.SavePromotion)
             state = vm.uiState.value as ScratchpadUiState.Content
             val failedForm = state.promotionDialog as TaskPromotionDialogState.TaskForm
             assertNotNull(failedForm.saveError)
             assertFalse(failedForm.isSaving)
+            assertEquals(1, state.entries.size)
 
-            // Retry succeeds -> closes promotion dialog, copies entry + steps target, keeps original entry
+            // Retry succeeds -> closes promotion dialog, creates uncompleted Backlog task, deletes original entry
             respRepo.failWrites = false
-            vm.onEvent(ScratchpadEvent.SavePromotionTask)
+            vm.onEvent(ScratchpadEvent.SavePromotion)
             state = vm.uiState.value as ScratchpadUiState.Content
             assertNull(state.promotionDialog)
-            assertEquals(1, state.entries.size)
-            assertEquals(1, respRepo.promotedCalls.size)
-            val promoted = respRepo.promotedCalls.single()
+            assertEquals(0, state.entries.size)
+            assertEquals(1, respRepo.promotedTasks.size)
+            val promoted = respRepo.promotedTasks.single()
             assertEquals("Submit invoice", promoted.title)
             assertEquals("Check GST number", promoted.notes)
+            assertNull(promoted.dueDate)
+            assertNull(promoted.completedAtEpochMillis)
             assertEquals(StepTarget(StepTargetType.SCRATCHPAD_ENTRY, entry.id.value), promoted.copyStepsFrom)
-            assertEquals(entry.createdAtEpochMillis, promoted.completedAtEpochMillis)
+        }
+
+    @Test
+    fun moveToRoutines_prefillsDailyRoutineMovesStepsAndDeletesOriginalEntry() =
+        runTest {
+            val scratchRepo = FakeScratchpadRepository()
+            val respRepo = FakePromotionResponsibilitiesRepository()
+            val stepsRepo = FakeStepCountRepository(mapOf(1L to 3))
+            val fixedClock = Clock.fixed(Instant.parse("2026-12-15T06:00:00Z"), ZoneOffset.UTC)
+            val vm = ScratchpadViewModel(scratchRepo, stepsRepo, respRepo, TimeProvider(fixedClock))
+            backgroundScope.launch(UnconfinedTestDispatcher(testScheduler)) {
+                vm.uiState.collect {}
+            }
+
+            vm.onEvent(ScratchpadEvent.UpdateInput("Evening stretch\n10 mins hips"))
+            vm.onEvent(ScratchpadEvent.InsertEntry)
+            val entry = (vm.uiState.value as ScratchpadUiState.Content).entries.single()
+
+            vm.onEvent(ScratchpadEvent.OpenEditEntry(entry))
+            vm.onEvent(ScratchpadEvent.OpenLogDestinationPicker)
+            vm.onEvent(ScratchpadEvent.SelectLogDestination(TaskPromotionDestination.ROUTINES))
+
+            var state = vm.uiState.value as ScratchpadUiState.Content
+            val form = state.promotionDialog as TaskPromotionDialogState.RoutineForm
+            assertEquals("Evening stretch", form.titleInput)
+            assertEquals("10 mins hips", form.notesInput)
+            assertEquals(3, form.stepCount)
+
+            vm.onEvent(ScratchpadEvent.SavePromotion)
+            state = vm.uiState.value as ScratchpadUiState.Content
+            assertNull(state.promotionDialog)
+            assertEquals(0, state.entries.size)
+            val routine = respRepo.promotedRoutines.single()
+            assertEquals("Evening stretch", routine.title)
+            assertEquals(RoutineCadence.Daily, routine.cadence)
+            assertEquals(StepTarget(StepTargetType.SCRATCHPAD_ENTRY, entry.id.value), routine.copyStepsFrom)
         }
 
     private class FakeScratchpadRepository : ScratchpadRepository {
@@ -264,7 +302,15 @@ class ScratchpadViewModelTest {
     private data class RecordedPromotedTask(
         val title: String,
         val notes: String?,
+        val dueDate: LocalDate?,
         val completedAtEpochMillis: Long?,
+        val copyStepsFrom: StepTarget?,
+    )
+
+    private data class RecordedPromotedRoutine(
+        val title: String,
+        val cadence: RoutineCadence,
+        val notes: String?,
         val copyStepsFrom: StepTarget?,
     )
 
@@ -296,7 +342,8 @@ class ScratchpadViewModelTest {
 
     private class FakePromotionResponsibilitiesRepository : ResponsibilitiesRepository {
         var failWrites = false
-        val promotedCalls = mutableListOf<RecordedPromotedTask>()
+        val promotedTasks = mutableListOf<RecordedPromotedTask>()
+        val promotedRoutines = mutableListOf<RecordedPromotedRoutine>()
 
         override val responsibilitiesState: Flow<ResponsibilitiesLoadState> =
             flowOf(ResponsibilitiesLoadState.Loaded(ResponsibilitiesSummary()))
@@ -325,7 +372,7 @@ class ScratchpadViewModelTest {
             copyStepsFrom: StepTarget?,
         ): Result<Unit> {
             if (failWrites) return Result.failure(IOException("disk error"))
-            promotedCalls += RecordedPromotedTask(title, notes, completedAtEpochMillis, copyStepsFrom)
+            promotedTasks += RecordedPromotedTask(title, notes, dueDate, completedAtEpochMillis, copyStepsFrom)
             return Result.success(Unit)
         }
 
@@ -344,6 +391,20 @@ class ScratchpadViewModelTest {
             energyLevel: EnergyLevel,
             notes: String?,
         ): Result<Unit> = Result.success(Unit)
+
+        override suspend fun createPromotedRoutine(
+            title: String,
+            cadence: RoutineCadence,
+            category: ResponsibilityCategory,
+            timeBlock: TimeBlock,
+            energyLevel: EnergyLevel,
+            notes: String?,
+            copyStepsFrom: StepTarget?,
+        ): Result<Unit> {
+            if (failWrites) return Result.failure(IOException("disk error"))
+            promotedRoutines += RecordedPromotedRoutine(title, cadence, notes, copyStepsFrom)
+            return Result.success(Unit)
+        }
 
         override suspend fun setRoutineCompletedToday(routineId: RoutineId, completed: Boolean, today: LocalDate): Result<Unit> =
             Result.success(Unit)

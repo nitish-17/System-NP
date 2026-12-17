@@ -1,7 +1,7 @@
 package com.np.process.domain.food
 
-import com.np.process.domain.me.MePolicies
-import com.np.process.domain.me.MeSummary
+import com.np.process.domain.settings.ProfileBaseline
+import com.np.process.domain.settings.ProfilePolicies
 import java.time.LocalDate
 import java.time.format.DateTimeFormatter
 import java.util.Locale
@@ -15,7 +15,7 @@ object FoodReportFormatter {
         anchorDate: LocalDate,
         window: ExportWindow,
         entries: List<MealEntry>,
-        meSummary: MeSummary?,
+        profileBaseline: ProfileBaseline?,
         today: LocalDate,
     ): String {
         val (startDate, endDate) = FoodPolicies.computeWindowBounds(anchorDate, window)
@@ -29,10 +29,10 @@ object FoodReportFormatter {
         return buildString {
             appendLine("Food Log Report — ${window.label} ($rangeLabel)")
 
-            val contextLines = buildMeContextLines(meSummary, today)
+            val contextLines = buildProfileContextLines(profileBaseline, today)
             if (contextLines.isNotEmpty()) {
                 appendLine()
-                appendLine("Me Context:")
+                appendLine("Profile Context:")
                 contextLines.forEach { appendLine("- $it") }
             }
 
@@ -61,20 +61,17 @@ object FoodReportFormatter {
         }.trimEnd()
     }
 
-    private fun buildMeContextLines(
-        meSummary: MeSummary?,
+    private fun buildProfileContextLines(
+        profileBaseline: ProfileBaseline?,
         today: LocalDate,
     ): List<String> {
-        if (meSummary == null) return emptyList()
+        if (profileBaseline == null) return emptyList()
         return buildList {
-            MePolicies.computeAgeYears(meSummary.baseline.dateOfBirth, today)?.let { age ->
+            ProfilePolicies.computeAgeYears(profileBaseline.dateOfBirth, today)?.let { age ->
                 add("Age: $age yrs")
             }
-            meSummary.baseline.heightCm?.let { height ->
-                add("Height: ${formatMetric(height.value)} cm")
-            }
-            meSummary.latestWeight?.let { weight ->
-                add("Latest Weight: ${formatMetric(weight.weightKg.value)} kg (${weight.date.format(DATE_FORMATTER)})")
+            profileBaseline.weightKg?.let { weight ->
+                add("Weight: ${formatMetric(weight.value)} kg")
             }
         }
     }

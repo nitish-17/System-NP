@@ -64,6 +64,16 @@ interface ResponsibilitiesRepository {
         notes: String?,
     ): Result<Unit>
 
+    suspend fun createPromotedRoutine(
+        title: String,
+        cadence: RoutineCadence,
+        category: ResponsibilityCategory,
+        timeBlock: TimeBlock,
+        energyLevel: EnergyLevel,
+        notes: String?,
+        copyStepsFrom: StepTarget? = null,
+    ): Result<Unit>
+
     suspend fun setRoutineCompletedToday(
         routineId: RoutineId,
         completed: Boolean,

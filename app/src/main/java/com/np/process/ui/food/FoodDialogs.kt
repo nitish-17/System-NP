@@ -69,9 +69,7 @@ internal fun MealEditorDialog(
             isError = editor.foodTextError != null,
             supportingText = editor.foodTextError?.let { msg -> { Text(msg) } },
             minLines = 2,
-            maxLines = 4,
-            keyboardOptions = KeyboardOptions(imeAction = ImeAction.Next),
-            keyboardActions = KeyboardActions(onNext = { focusManager.moveFocus(FocusDirection.Next) }),
+            maxLines = 5,
             modifier = Modifier.fillMaxWidth(),
         )
 

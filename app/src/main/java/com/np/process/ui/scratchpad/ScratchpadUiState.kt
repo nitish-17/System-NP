@@ -1,11 +1,12 @@
 package com.np.process.ui.scratchpad
 
+import com.np.process.domain.nextactions.NextActionParentStats
 import com.np.process.domain.responsibilities.TaskPromotionDestination
 import com.np.process.domain.scratchpad.ScratchpadEntry
 import com.np.process.domain.scratchpad.ScratchpadEntryId
 import com.np.process.ui.responsibilities.TaskPromotionDialogState
 
-// State: state/scratchpad.md#4-screen-states
+// State: state/inbox.md#4-screen-states
 sealed interface ScratchpadUiState {
     data object Loading : ScratchpadUiState
 
@@ -14,6 +15,7 @@ sealed interface ScratchpadUiState {
     data class Content(
         val entries: List<ScratchpadEntry>,
         val stepCountsByEntryId: Map<Long, Int> = emptyMap(),
+        val nextActionStatsByEntryId: Map<Long, NextActionParentStats> = emptyMap(),
         val inputText: String = "",
         val isInserting: Boolean = false,
         val inlineErrorMessage: String? = null,
@@ -72,11 +74,15 @@ sealed interface ScratchpadEvent {
 
     data class SelectLogDestination(val destination: TaskPromotionDestination) : ScratchpadEvent
 
-    data class UpdatePromotionForm(
+    data class UpdatePromotionTaskForm(
         val transform: (TaskPromotionDialogState.TaskForm) -> TaskPromotionDialogState.TaskForm,
     ) : ScratchpadEvent
 
-    data object SavePromotionTask : ScratchpadEvent
+    data class UpdatePromotionRoutineForm(
+        val transform: (TaskPromotionDialogState.RoutineForm) -> TaskPromotionDialogState.RoutineForm,
+    ) : ScratchpadEvent
+
+    data object SavePromotion : ScratchpadEvent
 
     data object ClosePromotionDialog : ScratchpadEvent
 

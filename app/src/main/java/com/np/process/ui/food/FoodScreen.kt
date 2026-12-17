@@ -13,7 +13,7 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
 import com.np.process.domain.food.MealSlot
-import com.np.process.domain.me.WeightSnapshot
+import com.np.process.domain.settings.WeightKg
 import com.np.process.ui.common.ProcessChevron
 import com.np.process.ui.common.ProcessDatePickerDialog
 import com.np.process.ui.common.ProcessErrorState
@@ -21,6 +21,7 @@ import com.np.process.ui.common.ProcessGroupedCard
 import com.np.process.ui.common.ProcessInlineErrorBanner
 import com.np.process.ui.common.ProcessListRow
 import com.np.process.ui.common.ProcessLoadingState
+import com.np.process.ui.common.ProfileWeightContextBanner
 import com.np.process.ui.theme.ProcessSpacing
 import java.time.LocalDate
 
@@ -43,7 +44,7 @@ fun FoodScreen(
             FoodScaffoldBody(
                 selectedDate = uiState.selectedDate,
                 today = uiState.today,
-                latestWeight = uiState.latestWeight,
+                weightKg = uiState.weightKg,
                 inlineErrorMessage = uiState.inlineErrorMessage,
                 onEvent = onEvent,
                 modifier = modifier,
@@ -66,7 +67,7 @@ fun FoodScreen(
             FoodScaffoldBody(
                 selectedDate = uiState.selectedDate,
                 today = uiState.today,
-                latestWeight = uiState.latestWeight,
+                weightKg = uiState.weightKg,
                 inlineErrorMessage = uiState.inlineErrorMessage,
                 onEvent = onEvent,
                 modifier = modifier,
@@ -110,7 +111,7 @@ fun FoodScreen(
 private fun FoodScaffoldBody(
     selectedDate: LocalDate,
     today: LocalDate,
-    latestWeight: WeightSnapshot?,
+    weightKg: WeightKg?,
     inlineErrorMessage: String?,
     onEvent: (FoodEvent) -> Unit,
     modifier: Modifier = Modifier,
@@ -142,8 +143,8 @@ private fun FoodScaffoldBody(
             onJumpToToday = { onEvent(FoodEvent.JumpToToday) },
         )
 
-        if (latestWeight != null) {
-            WeightContextBanner(latestWeight = latestWeight)
+        if (weightKg != null) {
+            ProfileWeightContextBanner(weightKg = weightKg)
         }
 
         bodyContent()

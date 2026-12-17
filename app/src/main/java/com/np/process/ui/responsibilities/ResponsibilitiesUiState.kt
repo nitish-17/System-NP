@@ -1,5 +1,6 @@
 package com.np.process.ui.responsibilities
 
+import com.np.process.domain.nextactions.NextActionParentStats
 import com.np.process.domain.responsibilities.EnergyLevel
 import com.np.process.domain.responsibilities.ResponsibilityCategory
 import com.np.process.domain.responsibilities.ResponsibilityRoutine
@@ -22,8 +23,11 @@ sealed interface ResponsibilitiesUiState {
         val routineCompletions: List<RoutineCompletion>,
         val taskStepCounts: Map<Long, Int> = emptyMap(),
         val routineStepCounts: Map<Long, Int> = emptyMap(),
+        val taskNextActionStats: Map<Long, NextActionParentStats> = emptyMap(),
+        val routineNextActionStats: Map<Long, NextActionParentStats> = emptyMap(),
         val selectedTimeBlockFilter: TimeBlock? = null,
         val selectedEnergyFilter: EnergyLevel? = null,
+        val selectedCategoryFilter: ResponsibilityCategory? = null,
         val completedBacklogExpanded: Boolean = false,
         val activeEditor: ActiveResponsibilityEditor? = null,
         val pendingDelete: PendingResponsibilityDelete? = null,
@@ -79,6 +83,10 @@ sealed interface ResponsibilitiesEvent {
     data class SelectTimeBlockFilter(val timeBlock: TimeBlock?) : ResponsibilitiesEvent
 
     data class SelectEnergyFilter(val energyLevel: EnergyLevel?) : ResponsibilitiesEvent
+
+    data class SelectCategoryFilter(val category: ResponsibilityCategory?) : ResponsibilitiesEvent
+
+    data object ClearFilters : ResponsibilitiesEvent
 
     data object ToggleCompletedBacklogExpanded : ResponsibilitiesEvent
 

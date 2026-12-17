@@ -1,11 +1,8 @@
 package com.np.process.domain.food
 
-import com.np.process.domain.me.HeightCm
-import com.np.process.domain.me.MeSummary
-import com.np.process.domain.me.ProfileBaseline
-import com.np.process.domain.me.WeightKg
-import com.np.process.domain.me.WeightSnapshot
-import com.np.process.domain.me.WeightSnapshotId
+import com.np.process.domain.settings.LifeExpectancyYears
+import com.np.process.domain.settings.ProfileBaseline
+import com.np.process.domain.settings.WeightKg
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertTrue
 import org.junit.Test
@@ -22,30 +19,22 @@ class FoodReportFormatterTest {
                 anchorDate = today,
                 window = ExportWindow.SELECTED_DAY,
                 entries = emptyList(),
-                meSummary = null,
+                profileBaseline = null,
                 today = today,
             )
 
         assertTrue(report.contains("Selected Day (2 Dec 2026)"))
         assertTrue(report.contains("No meals logged in this window."))
-        assertFalse(report.contains("Me Context:"))
+        assertFalse(report.contains("Profile Context:"))
     }
 
     @Test
-    fun formatAiReport_multiDayIncludesMeContextAndChronologicalSlots() {
-        val meSummary =
-            MeSummary(
-                baseline = ProfileBaseline(dateOfBirth = LocalDate.of(1996, 12, 2), heightCm = HeightCm(178.0)),
-                weightSnapshots =
-                    listOf(
-                        WeightSnapshot(
-                            id = WeightSnapshotId(1),
-                            weightKg = WeightKg(71.5),
-                            date = today,
-                            note = null,
-                            updatedAtEpochMillis = 100L,
-                        ),
-                    ),
+    fun formatAiReport_multiDayIncludesProfileContextAndChronologicalSlots() {
+        val baseline =
+            ProfileBaseline(
+                dateOfBirth = LocalDate.of(1996, 12, 2),
+                lifeExpectancyYears = LifeExpectancyYears(80),
+                weightKg = WeightKg(71.5),
             )
         val entries =
             listOf(
@@ -74,14 +63,14 @@ class FoodReportFormatterTest {
                 anchorDate = today,
                 window = ExportWindow.LAST_7_DAYS,
                 entries = entries,
-                meSummary = meSummary,
+                profileBaseline = baseline,
                 today = today,
             )
 
         assertTrue(report.contains("Last 7 Days (26 Nov 2026 to 2 Dec 2026)"))
+        assertTrue(report.contains("Profile Context:"))
         assertTrue(report.contains("Age: 30 yrs"))
-        assertTrue(report.contains("Height: 178 cm"))
-        assertTrue(report.contains("Latest Weight: 71.5 kg (2 Dec 2026)"))
+        assertTrue(report.contains("Weight: 71.5 kg"))
         assertTrue(report.contains("[20:00] Grilled paneer & salad (1 plate)"))
         val novIndex = report.indexOf("\n30 Nov 2026\n")
         val decIndex = report.indexOf("\n2 Dec 2026\n")

@@ -17,14 +17,12 @@ import androidx.compose.ui.draw.clip
 import androidx.compose.ui.draw.rotate
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
-import com.np.process.domain.me.WeightSnapshot
 import com.np.process.ui.common.ProcessChevron
 import com.np.process.ui.common.ProcessChip
 import com.np.process.ui.common.ProcessGroupedCard
 import com.np.process.ui.common.ProcessStatusPill
 import com.np.process.ui.common.ProcessTone
 import com.np.process.ui.common.formatDisplayDate
-import com.np.process.ui.common.formatWeightKg
 import com.np.process.ui.theme.ProcessSpacing
 import com.np.process.ui.theme.ProcessTokens
 import java.time.LocalDate
@@ -98,25 +96,3 @@ internal fun DateNavigationCard(
     }
 }
 
-@Composable
-internal fun WeightContextBanner(latestWeight: WeightSnapshot) {
-    ProcessGroupedCard(
-        contentPadding = PaddingValues(horizontal = ProcessSpacing.rowHorizontal, vertical = 9.dp),
-    ) {
-        Row(
-            modifier = Modifier.fillMaxWidth(),
-            horizontalArrangement = Arrangement.SpaceBetween,
-            verticalAlignment = Alignment.CenterVertically,
-        ) {
-            Text(
-                text = "Latest weight (Me)",
-                style = MaterialTheme.typography.bodySmall,
-                color = MaterialTheme.colorScheme.onSurfaceVariant,
-            )
-            ProcessStatusPill(
-                text = "${formatWeightKg(latestWeight.weightKg)} · ${formatDisplayDate(latestWeight.date)}",
-                tone = ProcessTone.Accent,
-            )
-        }
-    }
-}

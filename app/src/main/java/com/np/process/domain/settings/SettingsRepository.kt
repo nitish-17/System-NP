@@ -12,5 +12,9 @@ sealed interface SettingsLoadState {
 interface SettingsRepository {
     val themeModeState: Flow<SettingsLoadState>
 
+    val profileBaselineFlow: Flow<ProfileBaseline>
+
     suspend fun setThemeMode(mode: ThemeMode): Result<Unit>
+
+    suspend fun saveProfileBaseline(baseline: ProfileBaseline): Result<Unit>
 }

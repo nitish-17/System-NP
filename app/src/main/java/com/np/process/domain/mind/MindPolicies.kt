@@ -123,9 +123,4 @@ object MindPolicies {
         sorted[index] = next
         return sorted.mapIndexed { idx, principle -> principle.copy(sortOrder = idx) }
     }
-
-    fun computeExportStartDate(
-        today: LocalDate,
-        window: ReflectionExportWindow,
-    ): LocalDate = today.minusDays(window.days - 1L)
 }

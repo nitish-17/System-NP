@@ -7,6 +7,7 @@ import com.np.process.domain.navigation.ScreenId
 import com.np.process.domain.navigation.ScreenRegistry
 import com.np.process.domain.navigation.ScreenSection
 import com.np.process.domain.navigation.SectionId
+import com.np.process.domain.settings.ProfileBaseline
 import com.np.process.domain.settings.SettingsLoadState
 import com.np.process.domain.settings.SettingsRepository
 import com.np.process.domain.settings.ThemeMode
@@ -19,7 +20,9 @@ import kotlinx.coroutines.flow.MutableSharedFlow
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.test.UnconfinedTestDispatcher
+import kotlinx.coroutines.test.advanceTimeBy
 import kotlinx.coroutines.test.resetMain
+import kotlinx.coroutines.test.runCurrent
 import kotlinx.coroutines.test.runTest
 import kotlinx.coroutines.test.setMain
 import org.junit.After
@@ -68,7 +71,7 @@ class NavigationShellViewModelTest {
                 viewModel.uiState.collect {}
             }
 
-            viewModel.onEvent(ShellEvent.SelectScreen(ScreenRegistry.ME))
+            viewModel.onEvent(ShellEvent.SelectScreen(ScreenRegistry.FINANCES))
             var state = viewModel.uiState.value as ProcessUiState.Content
             assertTrue(state.isRareActive)
             assertFalse(state.canSwipePinned)
@@ -77,7 +80,7 @@ class NavigationShellViewModelTest {
             state = viewModel.uiState.value as ProcessUiState.Content
             assertEquals(ScreenRegistry.SCREENS_LIST, state.activeScreen.id)
 
-            viewModel.onEvent(ShellEvent.SelectScreen(ScreenRegistry.ME))
+            viewModel.onEvent(ShellEvent.SelectScreen(ScreenRegistry.FINANCES))
             viewModel.onEvent(ShellEvent.SystemBack)
             state = viewModel.uiState.value as ProcessUiState.Content
             assertEquals(ScreenRegistry.SCREENS_LIST, state.activeScreen.id)
@@ -115,7 +118,7 @@ class NavigationShellViewModelTest {
                 viewModel.uiState.collect {}
             }
 
-            viewModel.onEvent(ShellEvent.PinScreen(ScreenRegistry.ME))
+            viewModel.onEvent(ShellEvent.PinScreen(ScreenRegistry.FINANCES))
             var state = viewModel.uiState.value as ProcessUiState.Content
             assertEquals("Failed to save bottom bar order.", state.inlineErrorMessage)
 
@@ -125,8 +128,9 @@ class NavigationShellViewModelTest {
         }
 
     @Test
-    fun xpRewardEvent_surfacesBannerAndDismissClearsIt() =
+    fun xpRewardEvent_surfacesBannerAndTapDismissFadesOutBeforeClearing() =
         runTest {
+            Dispatchers.setMain(UnconfinedTestDispatcher(testScheduler))
             val xpRepo = FakeXpRepository()
             val viewModel = createViewModel(xpRepo = xpRepo)
             backgroundScope.launch(UnconfinedTestDispatcher(testScheduler)) {
@@ -144,11 +148,87 @@ class NavigationShellViewModelTest {
             xpRepo.emitReward(reward)
 
             var state = viewModel.uiState.value as ProcessUiState.Content
-            assertEquals(reward, state.activeXpReward)
+            val initialBanner = state.activeXpBanner!!
+            assertEquals(reward, initialBanner.reward)
+            assertEquals(XpBannerPhase.SHOWING, initialBanner.phase)
 
+            // Early tap transitions immediately to DISMISSING and ignores duplicate taps while fading out.
+            advanceTimeBy(700L)
             viewModel.onEvent(ShellEvent.DismissXpReward)
             state = viewModel.uiState.value as ProcessUiState.Content
-            assertNull(state.activeXpReward)
+            assertEquals(XpBannerPhase.DISMISSING, state.activeXpBanner?.phase)
+
+            advanceTimeBy(249L)
+            runCurrent()
+            state = viewModel.uiState.value as ProcessUiState.Content
+            assertEquals(XpBannerPhase.DISMISSING, state.activeXpBanner?.phase)
+
+            // Repeated tap during fade-out does not reset the 0.25s fade-out timer.
+            viewModel.onEvent(ShellEvent.DismissXpReward)
+            advanceTimeBy(1L)
+            runCurrent()
+            state = viewModel.uiState.value as ProcessUiState.Content
+            assertNull(state.activeXpBanner)
+        }
+
+    @Test
+    fun xpRewardEvent_autoTimingIsQuarterSecondFadeInTwoSecondHoldQuarterSecondFadeOut() =
+        runTest {
+            Dispatchers.setMain(UnconfinedTestDispatcher(testScheduler))
+            val xpRepo = FakeXpRepository()
+            val viewModel = createViewModel(xpRepo = xpRepo)
+            backgroundScope.launch(UnconfinedTestDispatcher(testScheduler)) {
+                viewModel.uiState.collect {}
+            }
+
+            val first = XpRewardEvent("Inbox", 5, 5L, 1, false)
+            xpRepo.emitReward(first)
+
+            // Stays SHOWING through 0.25s fade-in + 2.0s hold (2250ms).
+            advanceTimeBy(2_249L)
+            runCurrent()
+            var state = viewModel.uiState.value as ProcessUiState.Content
+            assertEquals(XpBannerPhase.SHOWING, state.activeXpBanner?.phase)
+
+            advanceTimeBy(1L)
+            runCurrent()
+            state = viewModel.uiState.value as ProcessUiState.Content
+            assertEquals(XpBannerPhase.DISMISSING, state.activeXpBanner?.phase)
+
+            // Clears after 0.25s fade-out (2500ms total).
+            advanceTimeBy(249L)
+            runCurrent()
+            state = viewModel.uiState.value as ProcessUiState.Content
+            assertEquals(XpBannerPhase.DISMISSING, state.activeXpBanner?.phase)
+
+            advanceTimeBy(1L)
+            runCurrent()
+            state = viewModel.uiState.value as ProcessUiState.Content
+            assertNull(state.activeXpBanner)
+
+            // A new reward arriving while fading out cancels the prior fade-out and starts fresh.
+            xpRepo.emitReward(first)
+            advanceTimeBy(2_300L)
+            runCurrent()
+            assertEquals(XpBannerPhase.DISMISSING, (viewModel.uiState.value as ProcessUiState.Content).activeXpBanner?.phase)
+
+            val second = XpRewardEvent("Food", 25, 30L, 1, false)
+            xpRepo.emitReward(second)
+            state = viewModel.uiState.value as ProcessUiState.Content
+            assertEquals(second, state.activeXpBanner?.reward)
+            assertEquals(XpBannerPhase.SHOWING, state.activeXpBanner?.phase)
+
+            advanceTimeBy(2_249L)
+            runCurrent()
+            assertEquals(XpBannerPhase.SHOWING, (viewModel.uiState.value as ProcessUiState.Content).activeXpBanner?.phase)
+
+            advanceTimeBy(1L)
+            runCurrent()
+            assertEquals(XpBannerPhase.DISMISSING, (viewModel.uiState.value as ProcessUiState.Content).activeXpBanner?.phase)
+
+            advanceTimeBy(250L)
+            runCurrent()
+            assertNull((viewModel.uiState.value as ProcessUiState.Content).activeXpBanner)
         }
 
     @Test
@@ -252,11 +332,18 @@ class NavigationShellViewModelTest {
     private class FakeSettingsRepository : SettingsRepository {
         private val state =
             MutableStateFlow<SettingsLoadState>(SettingsLoadState.Loaded(ThemeMode.LIGHT))
+        private val profile = MutableStateFlow(ProfileBaseline())
 
         override val themeModeState: Flow<SettingsLoadState> = state
+        override val profileBaselineFlow: Flow<ProfileBaseline> = profile
 
         override suspend fun setThemeMode(mode: ThemeMode): Result<Unit> {
             state.value = SettingsLoadState.Loaded(mode)
+            return Result.success(Unit)
+        }
+
+        override suspend fun saveProfileBaseline(baseline: ProfileBaseline): Result<Unit> {
+            profile.value = baseline
             return Result.success(Unit)
         }
     }

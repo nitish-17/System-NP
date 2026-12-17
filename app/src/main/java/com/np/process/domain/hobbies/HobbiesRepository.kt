@@ -2,7 +2,6 @@ package com.np.process.domain.hobbies
 
 import kotlinx.coroutines.flow.Flow
 import java.time.DayOfWeek
-import java.time.LocalDate
 
 // State: state/hobbies.md#4-screen-states
 sealed interface HobbiesLoadState {
@@ -33,40 +32,15 @@ interface HobbiesRepository {
         day: DayOfWeek,
     ): Result<Unit>
 
-    suspend fun upsertLesson(
-        id: HobbyLessonId?,
+    suspend fun createFocus(
         hobbyId: HobbyId,
-        title: String,
-        notes: String?,
+        name: String,
+    ): Result<HobbyFocusId>
+
+    suspend fun renameFocus(
+        id: HobbyFocusId,
+        name: String,
     ): Result<Unit>
 
-    suspend fun deleteLesson(id: HobbyLessonId): Result<Unit>
-
-    suspend fun moveLessonUp(
-        hobbyId: HobbyId,
-        id: HobbyLessonId,
-    ): Result<Unit>
-
-    suspend fun moveLessonDown(
-        hobbyId: HobbyId,
-        id: HobbyLessonId,
-    ): Result<Unit>
-
-    suspend fun completeAndAdvanceLesson(
-        id: HobbyLessonId,
-        today: LocalDate,
-    ): Result<Unit>
-
-    suspend fun reopenLesson(id: HobbyLessonId): Result<Unit>
-
-    suspend fun upsertPracticeSession(
-        id: HobbyPracticeId?,
-        hobbyId: HobbyId,
-        date: LocalDate,
-        durationMinutes: PracticeMinutes?,
-        lessonTitle: String?,
-        notes: String?,
-    ): Result<Unit>
-
-    suspend fun deletePracticeSession(id: HobbyPracticeId): Result<Unit>
+    suspend fun deleteFocus(id: HobbyFocusId): Result<Unit>
 }

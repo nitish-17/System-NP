@@ -8,16 +8,11 @@ import com.np.process.data.finances.FinancesPreferences
 import com.np.process.data.finances.toDomain
 import com.np.process.data.food.FoodDao
 import com.np.process.data.food.toDomain
-import com.np.process.data.growth.GrowthDao
-import com.np.process.data.growth.toDomain
-import com.np.process.data.hobbies.HobbiesDao
-import com.np.process.data.hobbies.toDomain
-import com.np.process.data.me.MeDao
-import com.np.process.data.me.toDomain
 import com.np.process.data.mind.MindDao
 import com.np.process.data.mind.toDomain
 import com.np.process.data.movement.MovementDao
 import com.np.process.data.movement.toDomain
+import com.np.process.data.nextactions.NextActionsDao
 import com.np.process.data.people.PeopleDao
 import com.np.process.data.people.toDomain
 import com.np.process.data.responsibilities.ResponsibilitiesDao
@@ -39,16 +34,14 @@ import java.time.ZoneId
 
 // State: state/dashboard.md#3-capabilities
 internal class DashboardHistorySource(
-    private val meDao: MeDao,
     private val foodDao: FoodDao,
     private val movementDao: MovementDao,
     private val mindDao: MindDao,
-    private val hobbiesDao: HobbiesDao,
     private val responsibilitiesDao: ResponsibilitiesDao,
     private val financesDao: FinancesDao,
-    private val growthDao: GrowthDao,
     private val peopleDao: PeopleDao,
     private val dataStore: DataStore<Preferences>,
+    private val nextActionsDao: NextActionsDao? = null,
 ) {
     fun observeHistoryWindow(
         today: LocalDate,
@@ -63,14 +56,12 @@ internal class DashboardHistorySource(
         val rawFlow: Flow<Pair<DashboardHistoryData, Boolean>> =
             when (filter) {
                 DashboardHistoryDomainFilter.ALL -> observeAll(startEpoch, endEpoch)
+                DashboardHistoryDomainFilter.NEXT_ACTIONS -> observeNextActions(startEpoch, endEpoch)
                 DashboardHistoryDomainFilter.FOOD -> observeFood(startEpoch, endEpoch)
                 DashboardHistoryDomainFilter.MOVEMENT -> observeMovement(startEpoch, endEpoch)
                 DashboardHistoryDomainFilter.RESPONSIBILITIES -> observeResponsibilities(startEpoch, endEpoch)
                 DashboardHistoryDomainFilter.MIND -> observeMind(startEpoch, endEpoch)
-                DashboardHistoryDomainFilter.HOBBIES -> observeHobbies(startEpoch, endEpoch)
-                DashboardHistoryDomainFilter.ME -> observeMe(startEpoch, endEpoch)
                 DashboardHistoryDomainFilter.FINANCES -> observeFinances(startEpoch, endEpoch)
-                DashboardHistoryDomainFilter.GROWTH -> observeGrowth(startEpoch, endEpoch)
                 DashboardHistoryDomainFilter.PEOPLE -> observePeople(startEpoch, endEpoch)
             }
 
@@ -114,29 +105,10 @@ internal class DashboardHistorySource(
     ): Flow<Pair<DashboardHistoryData, Boolean>> =
         combine(
             movementDao.observeRunningSessionsInRange(startEpoch, endEpoch),
-            movementDao.observeStrengthSessionsInRange(startEpoch, endEpoch),
-            movementDao.observeMobilitySessionsInRange(startEpoch, endEpoch),
             movementDao.observeHasMovementBefore(startEpoch),
-        ) { runs, strength, mobility, hasEarlier ->
+        ) { runs, hasEarlier ->
             DashboardHistoryData(
                 runningSessions = runs.map { it.toDomain() },
-                strengthSessions = strength.map { it.toDomain() },
-                mobilitySessions = mobility.map { it.toDomain() },
-            ) to hasEarlier
-        }
-
-    private fun observeMe(
-        startEpoch: Long,
-        endEpoch: Long,
-    ): Flow<Pair<DashboardHistoryData, Boolean>> =
-        combine(
-            meDao.observeWeightSnapshotsInRange(startEpoch, endEpoch),
-            meDao.observeEyesightSnapshotsInRange(startEpoch, endEpoch),
-            meDao.observeHasMeEntriesBefore(startEpoch),
-        ) { weights, eyesights, hasEarlier ->
-            DashboardHistoryData(
-                weightSnapshots = weights.map { it.toDomain() },
-                eyesightSnapshots = eyesights.map { it.toDomain() },
             ) to hasEarlier
         }
 
@@ -152,22 +124,6 @@ internal class DashboardHistorySource(
             DashboardHistoryData(
                 journalEntries = journals.map { it.toDomain() },
                 writingPieces = writings.map { it.toDomain() },
-            ) to hasEarlier
-        }
-
-    private fun observeHobbies(
-        startEpoch: Long,
-        endEpoch: Long,
-    ): Flow<Pair<DashboardHistoryData, Boolean>> =
-        combine(
-            hobbiesDao.observeSections(),
-            hobbiesDao.observePracticesInRange(startEpoch, endEpoch),
-            hobbiesDao.observeHasPracticesBefore(startEpoch),
-        ) { sections, practices, hasEarlier ->
-            val domainSections = sections.map { it.toDomain() }
-            DashboardHistoryData(
-                hobbySectionsById = domainSections.associateBy { it.id },
-                hobbyPractices = practices.map { it.toDomain() },
             ) to hasEarlier
         }
 
@@ -213,25 +169,6 @@ internal class DashboardHistorySource(
             ) to hasEarlier
         }
 
-    private fun observeGrowth(
-        startEpoch: Long,
-        endEpoch: Long,
-    ): Flow<Pair<DashboardHistoryData, Boolean>> =
-        combine(
-            growthDao.observeStudySessionsInRange(startEpoch, endEpoch),
-            growthDao.observeVentures(),
-            growthDao.observeVentureUpdatesInRange(startEpoch, endEpoch),
-            growthDao.observeCompletedCertTalksInRange(startEpoch, endEpoch),
-            growthDao.observeHasGrowthActivityBefore(startEpoch),
-        ) { studies, ventures, updates, certs, hasEarlier ->
-            DashboardHistoryData(
-                studySessions = studies.map { it.toDomain() },
-                venturesById = ventures.map { it.toDomain() }.associateBy { it.id },
-                ventureUpdates = updates.map { it.toDomain() },
-                certTalksCompleted = certs.map { it.toDomain() },
-            ) to hasEarlier
-        }
-
     private fun observePeople(
         startEpoch: Long,
         endEpoch: Long,
@@ -247,6 +184,26 @@ internal class DashboardHistorySource(
             ) to hasEarlier
         }
 
+    private fun observeNextActions(
+        startEpoch: Long,
+        endEpoch: Long,
+    ): Flow<Pair<DashboardHistoryData, Boolean>> {
+        val dao = nextActionsDao ?: return kotlinx.coroutines.flow.flowOf(DashboardHistoryData() to false)
+        return combine(
+            dao.observeAllEntities(),
+            dao.observeTimeLogsInRange(startEpoch, endEpoch),
+            dao.observeCompletedEntitiesInRange(startEpoch, endEpoch),
+            dao.observeHasActivityBefore(startEpoch),
+        ) { allEntities, logs, completed, hasEarlier ->
+            val itemsById = allEntities.map { it.toDomain() }.associateBy { it.id }
+            DashboardHistoryData(
+                nextActionsById = itemsById,
+                nextActionTimeLogs = logs.map { it.toDomain() },
+                nextActionsZeroMinCompleted = completed.map { it.toDomain() },
+            ) to hasEarlier
+        }
+    }
+
     private fun observeAll(
         startEpoch: Long,
         endEpoch: Long,
@@ -255,30 +212,22 @@ internal class DashboardHistorySource(
             combine(
                 observeFood(startEpoch, endEpoch),
                 observeMovement(startEpoch, endEpoch),
-                observeMe(startEpoch, endEpoch),
                 observeMind(startEpoch, endEpoch),
-                observeHobbies(startEpoch, endEpoch),
-            ) { food, movement, me, mind, hobbies ->
+            ) { food, movement, mind ->
                 DashboardHistoryData(
                     mealEntries = food.first.mealEntries,
                     runningSessions = movement.first.runningSessions,
-                    strengthSessions = movement.first.strengthSessions,
-                    mobilitySessions = movement.first.mobilitySessions,
-                    weightSnapshots = me.first.weightSnapshots,
-                    eyesightSnapshots = me.first.eyesightSnapshots,
                     journalEntries = mind.first.journalEntries,
                     writingPieces = mind.first.writingPieces,
-                    hobbySectionsById = hobbies.first.hobbySectionsById,
-                    hobbyPractices = hobbies.first.hobbyPractices,
-                ) to (food.second || movement.second || me.second || mind.second || hobbies.second)
+                ) to (food.second || movement.second || mind.second)
             }
         val partB =
             combine(
                 observeResponsibilities(startEpoch, endEpoch),
                 observeFinances(startEpoch, endEpoch),
-                observeGrowth(startEpoch, endEpoch),
                 observePeople(startEpoch, endEpoch),
-            ) { resp, fin, growth, people ->
+                observeNextActions(startEpoch, endEpoch),
+            ) { resp, fin, people, nextActions ->
                 DashboardHistoryData(
                     completedTasks = resp.first.completedTasks,
                     routinesById = resp.first.routinesById,
@@ -288,13 +237,12 @@ internal class DashboardHistorySource(
                     balanceSnapshots = fin.first.balanceSnapshots,
                     financeBillsById = fin.first.financeBillsById,
                     billPayments = fin.first.billPayments,
-                    studySessions = growth.first.studySessions,
-                    venturesById = growth.first.venturesById,
-                    ventureUpdates = growth.first.ventureUpdates,
-                    certTalksCompleted = growth.first.certTalksCompleted,
                     peopleById = people.first.peopleById,
                     catchUps = people.first.catchUps,
-                ) to (resp.second || fin.second || growth.second || people.second)
+                    nextActionsById = nextActions.first.nextActionsById,
+                    nextActionTimeLogs = nextActions.first.nextActionTimeLogs,
+                    nextActionsZeroMinCompleted = nextActions.first.nextActionsZeroMinCompleted,
+                ) to (resp.second || fin.second || people.second || nextActions.second)
             }
         return combine(partA, partB) { (dataA, earlierA), (dataB, earlierB) ->
             dataA.copy(
@@ -306,12 +254,11 @@ internal class DashboardHistorySource(
                 balanceSnapshots = dataB.balanceSnapshots,
                 financeBillsById = dataB.financeBillsById,
                 billPayments = dataB.billPayments,
-                studySessions = dataB.studySessions,
-                venturesById = dataB.venturesById,
-                ventureUpdates = dataB.ventureUpdates,
-                certTalksCompleted = dataB.certTalksCompleted,
                 peopleById = dataB.peopleById,
                 catchUps = dataB.catchUps,
+                nextActionsById = dataB.nextActionsById,
+                nextActionTimeLogs = dataB.nextActionTimeLogs,
+                nextActionsZeroMinCompleted = dataB.nextActionsZeroMinCompleted,
             ) to (earlierA || earlierB)
         }
     }

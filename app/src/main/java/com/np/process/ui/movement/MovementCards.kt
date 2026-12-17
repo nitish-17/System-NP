@@ -21,8 +21,10 @@ import androidx.compose.ui.draw.clip
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
-import com.np.process.domain.me.WeightSnapshot
+import com.np.process.domain.movement.MovementFocus
+import com.np.process.domain.movement.MovementPolicies
 import com.np.process.domain.movement.MovementSection
+import com.np.process.domain.movement.RunningSession
 import com.np.process.ui.common.ProcessEmptyState
 import com.np.process.ui.common.ProcessGroupedCard
 import com.np.process.ui.common.ProcessProgressBar
@@ -31,40 +33,12 @@ import com.np.process.ui.common.ProcessTone
 import com.np.process.ui.common.formatDisplayDate
 import com.np.process.ui.common.formatDistanceKm
 import com.np.process.ui.common.formatShortDate
-import com.np.process.ui.common.formatWeightKg
 import com.np.process.ui.common.groupedCardItems
 import com.np.process.ui.common.processSectionHeaderItem
 import com.np.process.ui.common.processSectionSpacer
 import com.np.process.ui.theme.ProcessSpacing
 import com.np.process.ui.theme.ProcessTokens
 import java.time.LocalDate
-
-@Composable
-internal fun MovementWeightContextBanner(
-    latestWeight: WeightSnapshot,
-    modifier: Modifier = Modifier,
-) {
-    ProcessGroupedCard(
-        modifier = modifier,
-        contentPadding = PaddingValues(horizontal = ProcessSpacing.rowHorizontal, vertical = 9.dp),
-    ) {
-        Row(
-            modifier = Modifier.fillMaxWidth(),
-            horizontalArrangement = Arrangement.SpaceBetween,
-            verticalAlignment = Alignment.CenterVertically,
-        ) {
-            Text(
-                text = "Latest weight (Me)",
-                style = MaterialTheme.typography.bodySmall,
-                color = MaterialTheme.colorScheme.onSurfaceVariant,
-            )
-            ProcessStatusPill(
-                text = "${formatWeightKg(latestWeight.weightKg)} · ${formatDisplayDate(latestWeight.date)}",
-                tone = ProcessTone.Accent,
-            )
-        }
-    }
-}
 
 @OptIn(ExperimentalLayoutApi::class)
 @Composable
@@ -237,10 +211,12 @@ private fun NextOnActionPill(
 internal fun LazyListScope.runningSectionItems(
     state: MovementUiState.Content,
     onEvent: (MovementEvent) -> Unit,
+    onSliceFocus: (MovementFocus) -> Unit,
+    onOpenPipeline: () -> Unit,
 ) {
     item(key = "weekly_zone2", contentType = "weekly_rhythm") {
         MovementRhythmCard(
-            eyebrow = "Weekly Zone-2 Rhythm",
+            eyebrow = "Weekly Running Rhythm",
             completedThisWeek = state.weeklyProgress.runsThisWeek,
             targetPerWeek = state.weeklyProgress.targetRunsPerWeek,
             weekStart = state.weeklyProgress.weekStart,
@@ -286,9 +262,10 @@ internal fun LazyListScope.runningSectionItems(
             key = { _, run -> "run_${run.id.value}" },
             contentType = { _, _ -> "history_row" },
         ) { _, run ->
+            val paceLabel = MovementPolicies.formatPaceMinPerKm(run.paceMinPerKm.value)
             SessionHistoryRow(
                 primary =
-                    "${formatDistanceKm(run.distanceKm)} · ${run.durationMinutes.value} min · RPE ${run.rpe.value}",
+                    "${formatDistanceKm(run.distanceKm)} · ${run.durationMinutes.value} min · $paceLabel · RPE ${run.rpe.value}",
                 secondary =
                     listOfNotNull(
                         formatDisplayDate(run.date),
@@ -298,4 +275,13 @@ internal fun LazyListScope.runningSectionItems(
             )
         }
     }
+
+    movementFocusSectionItems(
+        section = MovementSection.RUNNING,
+        title = "Drills & Prep Focuses",
+        state = state,
+        onEvent = onEvent,
+        onSliceFocus = onSliceFocus,
+        onOpenPipeline = onOpenPipeline,
+    )
 }

@@ -9,8 +9,8 @@ import com.np.process.domain.dashboard.DashboardHistoryPage
 import com.np.process.domain.dashboard.DashboardLoadState
 import com.np.process.domain.dashboard.DashboardRepository
 import com.np.process.domain.dashboard.DashboardSummary
-import com.np.process.domain.me.LifeProgress
 import com.np.process.domain.navigation.ScreenRegistry
+import com.np.process.domain.settings.LifeProgress
 import com.np.process.domain.xp.XpPolicies
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.ExperimentalCoroutinesApi

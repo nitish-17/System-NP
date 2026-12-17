@@ -11,19 +11,14 @@ data class AppBackupPayload(
     val totalXp: Long? = null,
     val preferences: BackupPreferences = BackupPreferences(),
     val profileBaseline: BackupProfileBaseline? = null,
-    val weightSnapshots: List<BackupWeightSnapshot> = emptyList(),
-    val eyesightSnapshots: List<BackupEyesightSnapshot> = emptyList(),
     val mealEntries: List<BackupMealEntry> = emptyList(),
     val runningSessions: List<BackupRunningSession> = emptyList(),
-    val strengthSessions: List<BackupStrengthSession> = emptyList(),
-    val mobilitySessions: List<BackupMobilitySession> = emptyList(),
-    val movementWorkoutItems: List<BackupMovementWorkoutItem> = emptyList(),
+    val movementFocuses: List<BackupMovementFocus> = emptyList(),
     val journalEntries: List<BackupJournalEntry> = emptyList(),
     val personalPrinciples: List<BackupPersonalPrinciple> = emptyList(),
     val writingPieces: List<BackupWritingPiece> = emptyList(),
     val hobbySections: List<BackupHobbySection> = emptyList(),
-    val hobbyLessons: List<BackupHobbyLesson> = emptyList(),
-    val hobbyPractices: List<BackupHobbyPractice> = emptyList(),
+    val hobbyFocuses: List<BackupHobbyFocus> = emptyList(),
     val tasks: List<BackupTask> = emptyList(),
     val routines: List<BackupRoutine> = emptyList(),
     val routineCompletions: List<BackupRoutineCompletion> = emptyList(),
@@ -31,16 +26,15 @@ data class AppBackupPayload(
     val balanceSnapshots: List<BackupBalanceSnapshot> = emptyList(),
     val recurringBills: List<BackupRecurringBill> = emptyList(),
     val billPayments: List<BackupBillPayment> = emptyList(),
-    val learningTopics: List<BackupLearningTopic> = emptyList(),
-    val studySessions: List<BackupStudySession> = emptyList(),
-    val ventures: List<BackupVenture> = emptyList(),
-    val ventureUpdates: List<BackupVentureUpdate> = emptyList(),
-    val certTalks: List<BackupCertTalk> = emptyList(),
+    val adventureSections: List<BackupAdventureSection> = emptyList(),
+    val adventureFocuses: List<BackupAdventureFocus> = emptyList(),
     val people: List<BackupPerson> = emptyList(),
     val catchUpLogs: List<BackupCatchUpLog> = emptyList(),
     val occasions: List<BackupOccasion> = emptyList(),
     val scratchpadEntries: List<BackupScratchpadEntry> = emptyList(),
     val itemSteps: List<BackupItemStep> = emptyList(),
+    val nextActions: List<BackupNextAction> = emptyList(),
+    val nextActionTimeLogs: List<BackupNextActionTimeLog> = emptyList(),
 ) {
     companion object {
         const val APP_ID = "process"
@@ -53,6 +47,7 @@ data class BackupPreferences(
     val themeMode: String? = null,
     val pinnedScreenIds: List<String>? = null,
     val dashboardPromoted: Boolean? = null,
+    val nextActionsPromoted: Boolean? = null,
     val scratchpadPromoted: Boolean? = null,
     val weeklyRunTarget: Int? = null,
     val weeklyStrengthTarget: Int? = null,
@@ -71,32 +66,8 @@ data class BackupPreferences(
 @Serializable
 data class BackupProfileBaseline(
     val dateOfBirthEpochDay: Long? = null,
-    val heightCm: Double? = null,
-    val focusNote: String? = null,
     val lifeExpectancyYears: Int? = null,
-)
-
-@Serializable
-data class BackupWeightSnapshot(
-    val id: Long,
-    val weightKg: Double,
-    val dateEpochDay: Long,
-    val note: String? = null,
-    val updatedAtEpochMillis: Long,
-)
-
-@Serializable
-data class BackupEyesightSnapshot(
-    val id: Long,
-    val dateEpochDay: Long,
-    val leftSph: Double? = null,
-    val leftCyl: Double? = null,
-    val leftAxis: Int? = null,
-    val rightSph: Double? = null,
-    val rightCyl: Double? = null,
-    val rightAxis: Int? = null,
-    val note: String? = null,
-    val updatedAtEpochMillis: Long,
+    val weightKg: Double? = null,
 )
 
 @Serializable
@@ -119,37 +90,16 @@ data class BackupRunningSession(
     val rpe: Int,
     val notes: String? = null,
     val updatedAtEpochMillis: Long,
+    val paceMinPerKm: Double? = null,
+    val createdAtEpochMillis: Long? = null,
 )
 
 @Serializable
-data class BackupStrengthSession(
-    val id: Long,
-    val dateEpochDay: Long,
-    val routineLabel: String,
-    val notes: String? = null,
-    val rpe: Int? = null,
-    val updatedAtEpochMillis: Long,
-)
-
-@Serializable
-data class BackupMobilitySession(
-    val id: Long,
-    val dateEpochDay: Long,
-    val activityType: String,
-    val durationMinutes: Int? = null,
-    val notes: String? = null,
-    val updatedAtEpochMillis: Long,
-)
-
-@Serializable
-data class BackupMovementWorkoutItem(
+data class BackupMovementFocus(
     val id: Long,
     val sectionName: String,
-    val title: String,
-    val notes: String? = null,
-    val isCompleted: Boolean = false,
+    val name: String,
     val sortOrder: Int = 0,
-    val completedAtEpochMillis: Long? = null,
     val updatedAtEpochMillis: Long,
 )
 
@@ -190,27 +140,11 @@ data class BackupHobbySection(
 )
 
 @Serializable
-data class BackupHobbyLesson(
+data class BackupHobbyFocus(
     val id: Long,
-    val hobbyId: Long? = null,
-    val hobbyName: String = "",
-    val title: String,
-    val notes: String? = null,
-    val isCompleted: Boolean,
-    val sortOrder: Int,
-    val completedAtEpochMillis: Long? = null,
-    val updatedAtEpochMillis: Long,
-)
-
-@Serializable
-data class BackupHobbyPractice(
-    val id: Long,
-    val hobbyId: Long? = null,
-    val hobbyName: String = "",
-    val dateEpochDay: Long,
-    val durationMinutes: Int? = null,
-    val lessonTitle: String? = null,
-    val notes: String? = null,
+    val hobbyId: Long,
+    val name: String,
+    val sortOrder: Int = 0,
     val updatedAtEpochMillis: Long,
 )
 
@@ -291,55 +225,20 @@ data class BackupBillPayment(
 )
 
 @Serializable
-data class BackupLearningTopic(
+data class BackupAdventureSection(
     val id: Long,
-    val title: String,
-    val statusName: String,
-    val reference: String? = null,
-    val notes: String? = null,
+    val name: String,
+    val scheduleDaysCsv: String,
+    val sortOrder: Int,
     val updatedAtEpochMillis: Long,
 )
 
 @Serializable
-data class BackupStudySession(
+data class BackupAdventureFocus(
     val id: Long,
-    val dateEpochDay: Long,
-    val durationMinutes: Int? = null,
-    val topicTitle: String? = null,
-    val notes: String? = null,
-    val updatedAtEpochMillis: Long,
-)
-
-@Serializable
-data class BackupVenture(
-    val id: Long,
-    val title: String,
-    val statusName: String,
-    val nextStep: String? = null,
-    val notes: String? = null,
-    val updatedAtEpochMillis: Long,
-)
-
-@Serializable
-data class BackupVentureUpdate(
-    val id: Long,
-    val ventureId: Long,
-    val dateEpochDay: Long,
-    val summary: String,
-    val timeSpentMinutes: Int? = null,
-    val updatedAtEpochMillis: Long,
-)
-
-@Serializable
-data class BackupCertTalk(
-    val id: Long,
-    val title: String,
-    val kindName: String,
-    val statusName: String,
-    val targetDateEpochDay: Long? = null,
-    val completedDateEpochDay: Long? = null,
-    val completedAtEpochMillis: Long? = null,
-    val notes: String? = null,
+    val adventureId: Long,
+    val name: String,
+    val sortOrder: Int = 0,
     val updatedAtEpochMillis: Long,
 )
 
@@ -395,6 +294,31 @@ data class BackupItemStep(
     val modeName: String,
     val isChecked: Boolean,
     val updatedAtEpochMillis: Long,
+)
+
+@Serializable
+data class BackupNextAction(
+    val id: Long,
+    val action: String,
+    val successCriteria: String,
+    val estimateMinutes: Int,
+    val parentTypeName: String? = null,
+    val parentId: Long? = null,
+    val parentSnapshotTitle: String? = null,
+    val queuePosition: Int? = null,
+    val completedDateEpochDay: Long? = null,
+    val completedAtEpochMillis: Long? = null,
+    val createdAtEpochMillis: Long,
+    val updatedAtEpochMillis: Long,
+)
+
+@Serializable
+data class BackupNextActionTimeLog(
+    val id: Long,
+    val nextActionId: Long,
+    val durationMinutes: Int,
+    val loggedDateEpochDay: Long,
+    val loggedAtEpochMillis: Long,
 )
 
 data class BackupSummary(

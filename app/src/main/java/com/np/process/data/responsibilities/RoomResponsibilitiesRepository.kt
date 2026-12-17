@@ -3,9 +3,11 @@ package com.np.process.data.responsibilities
 import android.database.sqlite.SQLiteException
 import androidx.room.withTransaction
 import com.np.process.data.db.ProcessDatabase
+import com.np.process.data.nextactions.NextActionsDao
 import com.np.process.data.steps.ItemStepEntity
 import com.np.process.data.steps.StepsDao
 import com.np.process.data.xp.RoomXpRepository
+import com.np.process.domain.nextactions.NextActionParentType
 import com.np.process.domain.responsibilities.EnergyLevel
 import com.np.process.domain.responsibilities.ResponsibilitiesLoadState
 import com.np.process.domain.responsibilities.ResponsibilitiesRepository
@@ -40,6 +42,7 @@ class RoomResponsibilitiesRepository(
     private val stepsDao: StepsDao,
     private val xpRepository: RoomXpRepository,
     private val clock: Clock,
+    private val nextActionsDao: NextActionsDao? = null,
 ) : ResponsibilitiesRepository {
     private val retryTrigger = MutableStateFlow(0)
 
@@ -85,20 +88,30 @@ class RoomResponsibilitiesRepository(
         runSafeWrite {
             database.withTransaction {
                 val existing = id?.let { dao.getTaskById(it.value) }
-                dao.upsertTask(
-                    ResponsibilityTaskEntity(
-                        id = existing?.id ?: 0L,
-                        title = title,
-                        dueDateEpochDay = dueDate?.toEpochDay(),
-                        categoryName = category.name,
-                        timeBlockName = timeBlock.name,
-                        energyLevelName = energyLevel.name,
-                        notes = notes,
-                        completedDateEpochDay = existing?.completedDateEpochDay,
-                        completedAtEpochMillis = existing?.completedAtEpochMillis,
-                        updatedAtEpochMillis = clock.millis(),
-                    ),
-                )
+                val savedId =
+                    dao.upsertTask(
+                        ResponsibilityTaskEntity(
+                            id = existing?.id ?: 0L,
+                            title = title,
+                            dueDateEpochDay = dueDate?.toEpochDay(),
+                            categoryName = category.name,
+                            timeBlockName = timeBlock.name,
+                            energyLevelName = energyLevel.name,
+                            notes = notes,
+                            completedDateEpochDay = existing?.completedDateEpochDay,
+                            completedAtEpochMillis = existing?.completedAtEpochMillis,
+                            updatedAtEpochMillis = clock.millis(),
+                        ),
+                    )
+                if (existing != null) {
+                    nextActionsDao?.updateParentSnapshotTitle(
+                        parentTypeName = NextActionParentType.RESPONSIBILITY_TASK.name,
+                        parentId = existing.id,
+                        snapshotTitle = title,
+                    )
+                } else if (savedId > 0L) {
+                    Unit
+                }
             }
         }
 
@@ -135,22 +148,20 @@ class RoomResponsibilitiesRepository(
                             updatedAtEpochMillis = now,
                         ),
                     )
-                if (copyStepsFrom != null && newTaskId > 0L) {
-                    val sourceSteps = stepsDao.getForTarget(copyStepsFrom.type.name, copyStepsFrom.targetId)
-                    if (sourceSteps.isNotEmpty()) {
-                        stepsDao.insertAll(
-                            sourceSteps.mapIndexed { index, step ->
-                                ItemStepEntity(
-                                    id = 0L,
-                                    targetTypeName = StepTargetType.RESPONSIBILITY_TASK.name,
-                                    targetId = newTaskId,
-                                    text = step.text,
-                                    sortOrder = index,
-                                    modeName = step.modeName,
-                                    isChecked = step.isChecked,
-                                    updatedAtEpochMillis = now,
-                                )
-                            },
+                if (newTaskId > 0L) {
+                    copyStepsIfNeeded(
+                        copyStepsFrom = copyStepsFrom,
+                        targetType = StepTargetType.RESPONSIBILITY_TASK,
+                        newTargetId = newTaskId,
+                        now = now,
+                    )
+                    if (copyStepsFrom?.type == StepTargetType.SCRATCHPAD_ENTRY) {
+                        nextActionsDao?.relinkParent(
+                            oldTypeName = NextActionParentType.SCRATCHPAD_ENTRY.name,
+                            oldParentId = copyStepsFrom.targetId,
+                            newTypeName = NextActionParentType.RESPONSIBILITY_TASK.name,
+                            newParentId = newTaskId,
+                            newSnapshotTitle = title,
                         )
                     }
                 }
@@ -217,6 +228,11 @@ class RoomResponsibilitiesRepository(
                 val deleted = dao.deleteTaskById(id.value)
                 if (deleted > 0) {
                     stepsDao.deleteForTarget(StepTargetType.RESPONSIBILITY_TASK.name, id.value)
+                    nextActionsDao?.detachParent(
+                        parentTypeName = NextActionParentType.RESPONSIBILITY_TASK.name,
+                        parentId = id.value,
+                        snapshotTitle = existing.title,
+                    )
                 }
                 if (deleted > 0 && wasCompleted) 1 else 0
             }
@@ -249,8 +265,88 @@ class RoomResponsibilitiesRepository(
                         updatedAtEpochMillis = clock.millis(),
                     ),
                 )
+                if (existing != null) {
+                    nextActionsDao?.updateParentSnapshotTitle(
+                        parentTypeName = NextActionParentType.RESPONSIBILITY_ROUTINE.name,
+                        parentId = existing.id,
+                        snapshotTitle = title,
+                    )
+                }
             }
         }
+
+    override suspend fun createPromotedRoutine(
+        title: String,
+        cadence: RoutineCadence,
+        category: ResponsibilityCategory,
+        timeBlock: TimeBlock,
+        energyLevel: EnergyLevel,
+        notes: String?,
+        copyStepsFrom: StepTarget?,
+    ): Result<Unit> =
+        runSafeWrite {
+            database.withTransaction {
+                val now = clock.millis()
+                val (kindName, weekdaysCsv, intervalDays) = cadence.encode()
+                val newRoutineId =
+                    dao.upsertRoutine(
+                        ResponsibilityRoutineEntity(
+                            id = 0L,
+                            title = title,
+                            cadenceKindName = kindName,
+                            cadenceWeekdaysCsv = weekdaysCsv,
+                            cadenceIntervalDays = intervalDays,
+                            categoryName = category.name,
+                            timeBlockName = timeBlock.name,
+                            energyLevelName = energyLevel.name,
+                            notes = notes,
+                            updatedAtEpochMillis = now,
+                        ),
+                    )
+                if (newRoutineId > 0L) {
+                    copyStepsIfNeeded(
+                        copyStepsFrom = copyStepsFrom,
+                        targetType = StepTargetType.RESPONSIBILITY_ROUTINE,
+                        newTargetId = newRoutineId,
+                        now = now,
+                    )
+                    if (copyStepsFrom?.type == StepTargetType.SCRATCHPAD_ENTRY) {
+                        nextActionsDao?.relinkParent(
+                            oldTypeName = NextActionParentType.SCRATCHPAD_ENTRY.name,
+                            oldParentId = copyStepsFrom.targetId,
+                            newTypeName = NextActionParentType.RESPONSIBILITY_ROUTINE.name,
+                            newParentId = newRoutineId,
+                            newSnapshotTitle = title,
+                        )
+                    }
+                }
+            }
+        }
+
+    private suspend fun copyStepsIfNeeded(
+        copyStepsFrom: StepTarget?,
+        targetType: StepTargetType,
+        newTargetId: Long,
+        now: Long,
+    ) {
+        if (copyStepsFrom == null) return
+        val sourceSteps = stepsDao.getForTarget(copyStepsFrom.type.name, copyStepsFrom.targetId)
+        if (sourceSteps.isEmpty()) return
+        stepsDao.insertAll(
+            sourceSteps.mapIndexed { index, step ->
+                ItemStepEntity(
+                    id = 0L,
+                    targetTypeName = targetType.name,
+                    targetId = newTargetId,
+                    text = step.text,
+                    sortOrder = index,
+                    modeName = step.modeName,
+                    isChecked = step.isChecked,
+                    updatedAtEpochMillis = now,
+                )
+            },
+        )
+    }
 
     override suspend fun setRoutineCompletedToday(
         routineId: RoutineId,
@@ -284,10 +380,16 @@ class RoomResponsibilitiesRepository(
     override suspend fun deleteRoutine(id: RoutineId): Result<Unit> =
         runSafeWrite {
             xpRepository.deductCount(XpActivityType.ROUTINE_COMPLETION) {
+                val existing = dao.getRoutineById(id.value)
                 val completionCount = dao.countCompletionsForRoutine(id.value).toInt()
                 val deleted = dao.deleteRoutineById(id.value)
                 if (deleted > 0) {
                     stepsDao.deleteForTarget(StepTargetType.RESPONSIBILITY_ROUTINE.name, id.value)
+                    nextActionsDao?.detachParent(
+                        parentTypeName = NextActionParentType.RESPONSIBILITY_ROUTINE.name,
+                        parentId = id.value,
+                        snapshotTitle = existing?.title,
+                    )
                 }
                 if (deleted > 0) completionCount else 0
             }

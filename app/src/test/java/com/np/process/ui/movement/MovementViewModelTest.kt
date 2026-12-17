@@ -1,36 +1,41 @@
 package com.np.process.ui.movement
 
 import com.np.process.domain.TimeProvider
-import com.np.process.domain.me.EyePrescription
-import com.np.process.domain.me.EyesightSnapshotId
-import com.np.process.domain.me.MeLoadState
-import com.np.process.domain.me.MeRepository
-import com.np.process.domain.me.MeSummary
-import com.np.process.domain.me.ProfileBaseline
-import com.np.process.domain.me.WeightKg
-import com.np.process.domain.me.WeightSnapshot
-import com.np.process.domain.me.WeightSnapshotId
 import com.np.process.domain.movement.DistanceKm
 import com.np.process.domain.movement.DurationMinutes
-import com.np.process.domain.movement.MobilitySession
-import com.np.process.domain.movement.MobilitySessionId
+import com.np.process.domain.movement.MovementFocus
+import com.np.process.domain.movement.MovementFocusId
+import com.np.process.domain.movement.MovementFocusValidationResult
 import com.np.process.domain.movement.MovementLoadState
 import com.np.process.domain.movement.MovementPolicies
 import com.np.process.domain.movement.MovementQueuePolicies
 import com.np.process.domain.movement.MovementRepository
 import com.np.process.domain.movement.MovementSection
 import com.np.process.domain.movement.MovementSummary
-import com.np.process.domain.movement.MovementWorkoutItem
 import com.np.process.domain.movement.RpeScore
 import com.np.process.domain.movement.RunningSession
 import com.np.process.domain.movement.RunningSessionId
-import com.np.process.domain.movement.StrengthSession
-import com.np.process.domain.movement.StrengthSessionId
-import com.np.process.domain.movement.WorkoutQueueItemId
+import com.np.process.domain.nextactions.NextActionEstimate
+import com.np.process.domain.nextactions.NextActionHistoryLoadState
+import com.np.process.domain.nextactions.NextActionId
+import com.np.process.domain.nextactions.NextActionItem
+import com.np.process.domain.nextactions.NextActionParentItems
+import com.np.process.domain.nextactions.NextActionParentRef
+import com.np.process.domain.nextactions.NextActionParentStats
+import com.np.process.domain.nextactions.NextActionParentType
+import com.np.process.domain.nextactions.NextActionsParentLoadState
+import com.np.process.domain.nextactions.NextActionsQueueLoadState
+import com.np.process.domain.nextactions.NextActionsRepository
+import com.np.process.domain.settings.ProfileBaseline
+import com.np.process.domain.settings.SettingsLoadState
+import com.np.process.domain.settings.SettingsRepository
+import com.np.process.domain.settings.ThemeMode
+import com.np.process.domain.settings.WeightKg
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.ExperimentalCoroutinesApi
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.MutableStateFlow
+import kotlinx.coroutines.flow.flowOf
 import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.test.UnconfinedTestDispatcher
@@ -67,28 +72,30 @@ class MovementViewModelTest {
     }
 
     @Test
-    fun runningStrengthMobilityCrud_updatesWeeklyProgressTrendAndLatestWeight() =
+    fun runningAndFocusCrud_updatesWeeklyProgressTrendFocusSelectionAndDistinctDayRhythm() =
         runTest {
             val movementRepo = FakeMovementRepository()
-            val meRepo =
-                FakeMeRepository(
-                    WeightSnapshot(
-                        id = WeightSnapshotId(1),
-                        weightKg = WeightKg(71.2),
-                        date = LocalDate.of(2026, 12, 2),
-                        note = null,
-                        updatedAtEpochMillis = 100L,
-                    ),
+            val nextActionsRepo = FakeMovementNextActionsRepository()
+            val settingsRepo =
+                FakeSettingsRepository(
+                    ProfileBaseline(weightKg = WeightKg(71.2)),
                 )
-            val viewModel = MovementViewModel(movementRepo, meRepo, TimeProvider(fixedClock))
+            val viewModel =
+                MovementViewModel(
+                    movementRepository = movementRepo,
+                    settingsRepository = settingsRepo,
+                    timeProvider = TimeProvider(fixedClock),
+                    nextActionsRepository = nextActionsRepo,
+                )
             backgroundScope.launch(UnconfinedTestDispatcher(testScheduler)) {
                 viewModel.uiState.collect {}
             }
 
             val initial = viewModel.uiState.value as MovementUiState.Content
-            assertEquals(71.2, initial.latestWeight?.weightKg?.value ?: 0.0, 0.0)
+            assertEquals(71.2, initial.weightKg?.value ?: 0.0, 0.0)
             assertEquals(0, initial.weeklyProgress.runsThisWeek)
             assertEquals(3, initial.weeklyProgress.targetRunsPerWeek)
+            assertTrue(initial.focuses.isEmpty())
 
             // Log two runs
             viewModel.onEvent(MovementEvent.OpenRunningEditor())
@@ -116,57 +123,91 @@ class MovementViewModelTest {
             viewModel.onEvent(MovementEvent.SaveWeeklyTarget)
             assertEquals(4, (viewModel.uiState.value as MovementUiState.Content).weeklyProgress.targetRunsPerWeek)
 
-            // Log Strength & Mobility
-            viewModel.onEvent(MovementEvent.OpenStrengthEditor())
-            viewModel.onEvent(MovementEvent.UpdateStrengthRoutine("Full Body"))
-            viewModel.onEvent(MovementEvent.SaveStrength)
+            // Add Strength focus sub-tab & verify auto-selection + case-insensitive uniqueness check
+            viewModel.onEvent(MovementEvent.OpenFocusEditor(MovementSection.STRENGTH))
+            viewModel.onEvent(MovementEvent.UpdateFocusName("  Legs  "))
+            viewModel.onEvent(MovementEvent.SaveFocus)
 
-            viewModel.onEvent(MovementEvent.OpenMobilityEditor())
-            viewModel.onEvent(MovementEvent.UpdateMobilityActivity("Yoga"))
-            viewModel.onEvent(MovementEvent.SaveMobility)
+            val afterFocusAdd = viewModel.uiState.value as MovementUiState.Content
+            assertEquals(1, afterFocusAdd.focuses.size)
+            val legsFocus = afterFocusAdd.focuses.single()
+            assertEquals("Legs", legsFocus.name)
+            assertEquals(legsFocus.id, afterFocusAdd.selectedFocusIds[MovementSection.STRENGTH])
 
-            val finalState = viewModel.uiState.value as MovementUiState.Content
-            assertEquals(1, finalState.strengthSessions.size)
-            assertEquals(1, finalState.mobilitySessions.size)
+            viewModel.onEvent(MovementEvent.OpenFocusEditor(MovementSection.STRENGTH))
+            viewModel.onEvent(MovementEvent.UpdateFocusName("legs"))
+            viewModel.onEvent(MovementEvent.SaveFocus)
+            val dupEditor =
+                (viewModel.uiState.value as MovementUiState.Content).activeEditor
+                    as ActiveMovementEditor.FocusEditor
+            assertNotNull(dupEditor.nameError)
+            viewModel.onEvent(MovementEvent.CloseEditor)
+
+            // Rename focus
+            viewModel.onEvent(MovementEvent.OpenFocusEditor(MovementSection.STRENGTH, legsFocus))
+            viewModel.onEvent(MovementEvent.UpdateFocusName("Lower Body"))
+            viewModel.onEvent(MovementEvent.SaveFocus)
+            val renamedFocus = (viewModel.uiState.value as MovementUiState.Content).focuses.single()
+            assertEquals("Lower Body", renamedFocus.name)
+
+            // Weekly Strength Rhythm counts distinct completion days in the Monday-Sunday week
+            val today = LocalDate.of(2026, 12, 2)
+            nextActionsRepo.setCompletedForFocus(
+                focusId = renamedFocus.id,
+                items =
+                    listOf(
+                        completedAction(1L, renamedFocus.id, today),
+                        completedAction(2L, renamedFocus.id, today),
+                        completedAction(3L, renamedFocus.id, today.minusDays(1)),
+                    ),
+            )
+            viewModel.onEvent(MovementEvent.OpenWeeklyTargetEditor(MovementSection.STRENGTH))
+            viewModel.onEvent(MovementEvent.UpdateWeeklyTarget(3))
+            viewModel.onEvent(MovementEvent.SaveWeeklyTarget)
+            val afterCompletions = viewModel.uiState.value as MovementUiState.Content
+            assertEquals(2, afterCompletions.strengthProgress.completedThisWeek)
+            assertEquals(3, afterCompletions.strengthProgress.targetPerWeek)
+
+            // Delete focus with confirmation
+            viewModel.onEvent(MovementEvent.RequestDeleteFocus(renamedFocus))
+            viewModel.onEvent(MovementEvent.ConfirmDelete)
+            assertTrue((viewModel.uiState.value as MovementUiState.Content).focuses.isEmpty())
         }
 
     @Test
     fun writeFailure_keepsEditorOpenWithEnteredValues() =
         runTest {
             val movementRepo = FakeMovementRepository(failWrites = true)
-            val viewModel = MovementViewModel(movementRepo, FakeMeRepository(), TimeProvider(fixedClock))
+            val viewModel = MovementViewModel(movementRepo, FakeSettingsRepository(), TimeProvider(fixedClock))
             backgroundScope.launch(UnconfinedTestDispatcher(testScheduler)) {
                 viewModel.uiState.collect {}
             }
 
-            viewModel.onEvent(MovementEvent.OpenMobilityEditor())
-            viewModel.onEvent(MovementEvent.UpdateMobilityActivity("Tai Chi"))
-            viewModel.onEvent(MovementEvent.UpdateMobilityDuration("20"))
-            viewModel.onEvent(MovementEvent.SaveMobility)
+            viewModel.onEvent(MovementEvent.OpenFocusEditor(MovementSection.MOBILITY))
+            viewModel.onEvent(MovementEvent.UpdateFocusName("Hips"))
+            viewModel.onEvent(MovementEvent.SaveFocus)
 
             val content = viewModel.uiState.value as MovementUiState.Content
-            val editor = content.activeEditor as ActiveMovementEditor.MobilityEditor
+            val editor = content.activeEditor as ActiveMovementEditor.FocusEditor
             assertNotNull(editor.saveError)
-            assertEquals("Tai Chi", editor.activityTypeInput)
-            assertEquals("20", editor.durationInput)
+            assertEquals("Hips", editor.nameInput)
 
             movementRepo.failWrites = false
-            viewModel.onEvent(MovementEvent.SaveMobility)
+            viewModel.onEvent(MovementEvent.SaveFocus)
             val recovered = viewModel.uiState.value as MovementUiState.Content
             assertNull(recovered.activeEditor)
-            assertTrue(recovered.mobilitySessions.size == 1)
+            assertEquals(1, recovered.focuses.size)
         }
 
     @Test
-    fun nextOnDate_andWorkoutQueue_completeAdvanceReopenAndRhythmTarget() =
+    fun nextOnDate_updatesAndClearsWeeklyRhythmNextOnDates() =
         runTest {
             val movementRepo = FakeMovementRepository()
-            val viewModel = MovementViewModel(movementRepo, FakeMeRepository(), TimeProvider(fixedClock))
+            val viewModel = MovementViewModel(movementRepo, FakeSettingsRepository(), TimeProvider(fixedClock))
             backgroundScope.launch(UnconfinedTestDispatcher(testScheduler)) {
                 viewModel.uiState.collect {}
             }
 
-            // Toggle Next-On Tomorrow on Running, then custom date, then clear
             val today = LocalDate.of(2026, 12, 2)
             viewModel.onEvent(MovementEvent.SetNextOnTomorrow(MovementSection.RUNNING))
             assertEquals(
@@ -183,47 +224,26 @@ class MovementViewModelTest {
             )
             viewModel.onEvent(MovementEvent.ClearNextOnDate(MovementSection.STRENGTH))
             assertNull((viewModel.uiState.value as MovementUiState.Content).strengthProgress.nextOnDate)
-
-            // Set Strength weekly target to 2
-            viewModel.onEvent(MovementEvent.OpenWeeklyTargetEditor(MovementSection.STRENGTH))
-            viewModel.onEvent(MovementEvent.UpdateWeeklyTarget(2))
-            viewModel.onEvent(MovementEvent.SaveWeeklyTarget)
-            assertEquals(2, (viewModel.uiState.value as MovementUiState.Content).strengthProgress.targetPerWeek)
-
-            // Add 2 workouts to Strength queue, complete first -> auto logs Strength session
-            viewModel.onEvent(MovementEvent.OpenWorkoutEditor(MovementSection.STRENGTH))
-            viewModel.onEvent(MovementEvent.UpdateWorkoutTitle("Push Day"))
-            viewModel.onEvent(MovementEvent.UpdateWorkoutNotes("Bench + Dips"))
-            viewModel.onEvent(MovementEvent.SaveWorkoutItem)
-
-            viewModel.onEvent(MovementEvent.OpenWorkoutEditor(MovementSection.STRENGTH))
-            viewModel.onEvent(MovementEvent.UpdateWorkoutTitle("Pull Day"))
-            viewModel.onEvent(MovementEvent.SaveWorkoutItem)
-
-            val beforeComplete = viewModel.uiState.value as MovementUiState.Content
-            val currentWorkout = MovementQueuePolicies.currentWorkoutFor(beforeComplete.workoutQueueItems, MovementSection.STRENGTH)
-            assertEquals("Push Day", currentWorkout?.title)
-
-            viewModel.onEvent(MovementEvent.CompleteAndAdvanceWorkout(currentWorkout!!))
-            val afterComplete = viewModel.uiState.value as MovementUiState.Content
-            assertEquals(1, afterComplete.strengthSessions.size)
-            assertEquals("Push Day", afterComplete.strengthSessions.first().routineLabel)
-            assertEquals("Bench + Dips", afterComplete.strengthSessions.first().notes)
-            assertEquals(1, afterComplete.strengthProgress.completedThisWeek)
-            assertEquals(
-                "Pull Day",
-                MovementQueuePolicies.currentWorkoutFor(afterComplete.workoutQueueItems, MovementSection.STRENGTH)?.title,
-            )
-
-            // Reopen completed workout without altering logged sessions
-            viewModel.onEvent(MovementEvent.ReopenWorkoutItem(currentWorkout.id))
-            val afterReopen = viewModel.uiState.value as MovementUiState.Content
-            assertEquals(1, afterReopen.strengthSessions.size)
-            assertEquals(
-                2,
-                MovementQueuePolicies.activeQueueFor(afterReopen.workoutQueueItems, MovementSection.STRENGTH).size,
-            )
         }
+
+    private fun completedAction(
+        id: Long,
+        focusId: MovementFocusId,
+        date: LocalDate,
+    ) = NextActionItem(
+        id = NextActionId(id),
+        action = "Squats #$id",
+        successCriteria = "Done",
+        estimate = NextActionEstimate.MIN_15,
+        parent = NextActionParentRef(NextActionParentType.MOVEMENT_FOCUS, focusId.value),
+        parentSnapshotTitle = "Strength",
+        queuePosition = null,
+        timeLogs = emptyList(),
+        completedDate = date,
+        completedAtEpochMillis = id * 100L,
+        createdAtEpochMillis = id * 10L,
+        updatedAtEpochMillis = id * 100L,
+    )
 
     private class FakeMovementRepository(
         var failWrites: Boolean = false,
@@ -272,106 +292,38 @@ class MovementViewModelTest {
             return Result.success(Unit)
         }
 
-        override suspend fun upsertWorkoutItem(
-            id: WorkoutQueueItemId?,
+        override suspend fun addFocus(
             section: MovementSection,
-            title: String,
-            notes: String?,
+            name: String,
+        ): Result<MovementFocusId> {
+            if (failWrites) return Result.failure(IOException("write failed"))
+            val validation = MovementPolicies.validateFocusName(name, section, current.focuses)
+            if (validation is MovementFocusValidationResult.Invalid) {
+                return Result.failure(IllegalArgumentException(validation.nameError))
+            }
+            val valid = validation as MovementFocusValidationResult.Valid
+            val id = MovementFocusId(nextId++)
+            val nextOrder = (MovementPolicies.focusesForSection(current.focuses, section).maxOfOrNull { it.sortOrder } ?: -1) + 1
+            val created = MovementFocus(id, section, valid.name, nextOrder, tick++)
+            current = current.copy(focuses = current.focuses + created)
+            flow.value = MovementLoadState.Loaded(current)
+            return Result.success(id)
+        }
+
+        override suspend fun renameFocus(
+            id: MovementFocusId,
+            name: String,
         ): Result<Unit> {
             if (failWrites) return Result.failure(IOException("write failed"))
-            val existing = id?.let { targetId -> current.workoutQueueItems.find { it.id == targetId } }
-            val resolvedId = existing?.id ?: WorkoutQueueItemId(nextId++)
-            val nextOrder =
-                existing?.sortOrder
-                    ?: (MovementQueuePolicies.activeQueueFor(current.workoutQueueItems, section).maxOfOrNull { it.sortOrder }?.plus(1) ?: 0)
-            val updated =
-                MovementWorkoutItem(
-                    id = resolvedId,
-                    section = existing?.section ?: section,
-                    title = title,
-                    notes = notes,
-                    isCompleted = existing?.isCompleted ?: false,
-                    sortOrder = nextOrder,
-                    completedAtEpochMillis = existing?.completedAtEpochMillis,
-                    updatedAtEpochMillis = tick++,
-                )
-            current =
-                current.copy(
-                    workoutQueueItems = current.workoutQueueItems.filterNot { it.id == resolvedId } + updated,
-                )
+            val existing = current.focuses.firstOrNull { it.id == id } ?: return Result.failure(IOException("missing"))
+            val updated = existing.copy(name = name.trim(), updatedAtEpochMillis = tick++)
+            current = current.copy(focuses = current.focuses.map { if (it.id == id) updated else it })
             flow.value = MovementLoadState.Loaded(current)
             return Result.success(Unit)
         }
 
-        override suspend fun deleteWorkoutItem(id: WorkoutQueueItemId): Result<Unit> {
-            current = current.copy(workoutQueueItems = current.workoutQueueItems.filterNot { it.id == id })
-            flow.value = MovementLoadState.Loaded(current)
-            return Result.success(Unit)
-        }
-
-        override suspend fun moveWorkoutUp(
-            section: MovementSection,
-            id: WorkoutQueueItemId,
-        ): Result<Unit> {
-            val reordered = MovementQueuePolicies.moveWorkoutUp(current.workoutQueueItems, section, id)
-            val byId = reordered.associateBy { it.id }
-            current = current.copy(workoutQueueItems = current.workoutQueueItems.map { byId[it.id] ?: it })
-            flow.value = MovementLoadState.Loaded(current)
-            return Result.success(Unit)
-        }
-
-        override suspend fun moveWorkoutDown(
-            section: MovementSection,
-            id: WorkoutQueueItemId,
-        ): Result<Unit> {
-            val reordered = MovementQueuePolicies.moveWorkoutDown(current.workoutQueueItems, section, id)
-            val byId = reordered.associateBy { it.id }
-            current = current.copy(workoutQueueItems = current.workoutQueueItems.map { byId[it.id] ?: it })
-            flow.value = MovementLoadState.Loaded(current)
-            return Result.success(Unit)
-        }
-
-        override suspend fun completeAndAdvanceWorkout(
-            id: WorkoutQueueItemId,
-            today: LocalDate,
-        ): Result<Unit> {
-            val item = current.workoutQueueItems.find { it.id == id } ?: return Result.failure(IOException("missing"))
-            val updated =
-                item.copy(
-                    isCompleted = true,
-                    completedAtEpochMillis = tick++,
-                    updatedAtEpochMillis = tick++,
-                )
-            current =
-                current.copy(
-                    workoutQueueItems = current.workoutQueueItems.filterNot { it.id == id } + updated,
-                )
-            if (item.section == MovementSection.MOBILITY) {
-                upsertMobilitySession(null, today, item.title, null, item.notes)
-            } else {
-                upsertStrengthSession(null, today, item.title, item.notes, null)
-            }
-            return Result.success(Unit)
-        }
-
-        override suspend fun reopenWorkoutItem(id: WorkoutQueueItemId): Result<Unit> {
-            val item = current.workoutQueueItems.find { it.id == id } ?: return Result.success(Unit)
-            val nextOrder =
-                MovementQueuePolicies.activeQueueFor(current.workoutQueueItems, item.section)
-                    .maxOfOrNull { it.sortOrder }
-                    ?.plus(1)
-                    ?: 0
-            val updated =
-                item.copy(
-                    isCompleted = false,
-                    completedAtEpochMillis = null,
-                    sortOrder = nextOrder,
-                    updatedAtEpochMillis = tick++,
-                )
-            current =
-                current.copy(
-                    workoutQueueItems = current.workoutQueueItems.filterNot { it.id == id } + updated,
-                )
+        override suspend fun deleteFocus(id: MovementFocusId): Result<Unit> {
+            current = current.copy(focuses = current.focuses.filterNot { it.id == id })
             flow.value = MovementLoadState.Loaded(current)
             return Result.success(Unit)
         }
@@ -398,85 +350,95 @@ class MovementViewModelTest {
             flow.value = MovementLoadState.Loaded(current)
             return Result.success(Unit)
         }
-
-        override suspend fun upsertStrengthSession(
-            id: StrengthSessionId?,
-            date: LocalDate,
-            routineLabel: String,
-            notes: String?,
-            rpe: RpeScore?,
-        ): Result<Unit> {
-            if (failWrites) return Result.failure(IOException("write failed"))
-            val resolvedId = id ?: StrengthSessionId(nextId++)
-            val updated = StrengthSession(resolvedId, date, routineLabel, notes, rpe, tick++)
-            val list = current.strengthSessions.filterNot { it.id == resolvedId } + updated
-            current = current.copy(strengthSessions = MovementPolicies.sortStrengthSessions(list))
-            flow.value = MovementLoadState.Loaded(current)
-            return Result.success(Unit)
-        }
-
-        override suspend fun deleteStrengthSession(id: StrengthSessionId): Result<Unit> {
-            current = current.copy(strengthSessions = current.strengthSessions.filterNot { it.id == id })
-            flow.value = MovementLoadState.Loaded(current)
-            return Result.success(Unit)
-        }
-
-        override suspend fun upsertMobilitySession(
-            id: MobilitySessionId?,
-            date: LocalDate,
-            activityType: String,
-            durationMinutes: DurationMinutes?,
-            notes: String?,
-        ): Result<Unit> {
-            if (failWrites) return Result.failure(IOException("write failed"))
-            val resolvedId = id ?: MobilitySessionId(nextId++)
-            val updated = MobilitySession(resolvedId, date, activityType, durationMinutes, notes, tick++)
-            val list = current.mobilitySessions.filterNot { it.id == resolvedId } + updated
-            current = current.copy(mobilitySessions = MovementPolicies.sortMobilitySessions(list))
-            flow.value = MovementLoadState.Loaded(current)
-            return Result.success(Unit)
-        }
-
-        override suspend fun deleteMobilitySession(id: MobilitySessionId): Result<Unit> {
-            current = current.copy(mobilitySessions = current.mobilitySessions.filterNot { it.id == id })
-            flow.value = MovementLoadState.Loaded(current)
-            return Result.success(Unit)
-        }
     }
 
-    private class FakeMeRepository(
-        latestWeight: WeightSnapshot? = null,
-    ) : MeRepository {
-        private val summary =
-            MeSummary(weightSnapshots = listOfNotNull(latestWeight))
-        private val stateFlow = MutableStateFlow<MeLoadState>(MeLoadState.Loaded(summary))
+    private class FakeMovementNextActionsRepository : NextActionsRepository {
+        private val itemsByFocusId = MutableStateFlow<Map<Long, NextActionParentItems>>(emptyMap())
 
-        override val meState: Flow<MeLoadState> = stateFlow
+        fun setCompletedForFocus(
+            focusId: MovementFocusId,
+            items: List<NextActionItem>,
+        ) {
+            itemsByFocusId.value = itemsByFocusId.value + (focusId.value to NextActionParentItems(completed = items))
+        }
 
-        override fun retryLoad() = Unit
+        override val activeQueueState: Flow<NextActionsQueueLoadState> =
+            flowOf(NextActionsQueueLoadState.Loaded(emptyList()))
 
-        override fun observeLatestWeight(): Flow<WeightSnapshot?> =
-            stateFlow.map { (it as? MeLoadState.Loaded)?.summary?.latestWeight }
+        override fun observeHistoryWindow(
+            today: LocalDate,
+            chunkCount: Int,
+        ): Flow<NextActionHistoryLoadState> = error("unused")
 
-        override suspend fun saveProfileBaseline(baseline: ProfileBaseline): Result<Unit> = Result.success(Unit)
+        override fun observeForParent(parent: NextActionParentRef): Flow<NextActionsParentLoadState> = error("unused")
 
-        override suspend fun upsertWeightSnapshot(
-            id: WeightSnapshotId?,
-            weightKg: WeightKg,
-            date: LocalDate,
-            note: String?,
+        override fun observeItemsByParentType(parentType: NextActionParentType): Flow<Map<Long, NextActionParentItems>> =
+            itemsByFocusId
+
+        override fun observeParentStats(parentType: NextActionParentType): Flow<Map<Long, NextActionParentStats>> =
+            flowOf(emptyMap())
+
+        override fun retryQueueLoad() = Unit
+
+        override fun retryHistoryLoad() = Unit
+
+        override fun retryParentLoad() = Unit
+
+        override suspend fun createNextAction(
+            action: String,
+            successCriteria: String,
+            estimate: NextActionEstimate,
+            parent: NextActionParentRef?,
+            parentSnapshotTitle: String?,
+            targetPosition1Based: Int?,
         ): Result<Unit> = Result.success(Unit)
 
-        override suspend fun deleteWeightSnapshot(id: WeightSnapshotId): Result<Unit> = Result.success(Unit)
-
-        override suspend fun upsertEyesightSnapshot(
-            id: EyesightSnapshotId?,
-            date: LocalDate,
-            leftEye: EyePrescription,
-            rightEye: EyePrescription,
-            note: String?,
+        override suspend fun updateNextAction(
+            id: NextActionId,
+            action: String,
+            successCriteria: String,
+            estimate: NextActionEstimate,
         ): Result<Unit> = Result.success(Unit)
 
-        override suspend fun deleteEyesightSnapshot(id: EyesightSnapshotId): Result<Unit> = Result.success(Unit)
+        override suspend fun moveToPosition(
+            id: NextActionId,
+            targetPosition1Based: Int,
+        ): Result<Unit> = Result.success(Unit)
+
+        override suspend fun moveByDelta(
+            id: NextActionId,
+            moveUp: Boolean,
+        ): Result<Unit> = Result.success(Unit)
+
+        override suspend fun logPartialAndRequeue(
+            id: NextActionId,
+            minutes: Int,
+            targetPosition1Based: Int?,
+        ): Result<Unit> = Result.success(Unit)
+
+        override suspend fun completeHeadAction(
+            id: NextActionId,
+            finalMinutes: Int,
+        ): Result<Unit> = Result.success(Unit)
+
+        override suspend fun deleteNextAction(id: NextActionId): Result<Unit> = Result.success(Unit)
+    }
+
+    private class FakeSettingsRepository(
+        initialBaseline: ProfileBaseline = ProfileBaseline(),
+    ) : SettingsRepository {
+        private val profileFlow = MutableStateFlow(initialBaseline)
+
+        override val themeModeState: Flow<SettingsLoadState> =
+            MutableStateFlow(SettingsLoadState.Loaded(ThemeMode.LIGHT))
+
+        override val profileBaselineFlow: Flow<ProfileBaseline> = profileFlow
+
+        override suspend fun setThemeMode(mode: ThemeMode): Result<Unit> = Result.success(Unit)
+
+        override suspend fun saveProfileBaseline(baseline: ProfileBaseline): Result<Unit> {
+            profileFlow.value = baseline
+            return Result.success(Unit)
+        }
     }
 }

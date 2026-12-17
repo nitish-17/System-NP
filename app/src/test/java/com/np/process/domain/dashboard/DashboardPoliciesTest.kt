@@ -10,34 +10,30 @@ import com.np.process.domain.finances.MoneyAmount
 import com.np.process.domain.food.MealEntry
 import com.np.process.domain.food.MealEntryId
 import com.np.process.domain.food.MealSlot
-import com.np.process.domain.growth.GrowthCueRecommendation
-import com.np.process.domain.growth.GrowthMinutes
-import com.np.process.domain.growth.StudySession
-import com.np.process.domain.growth.StudySessionId
+import com.np.process.domain.growth.AdventureFocus
+import com.np.process.domain.growth.AdventureFocusId
+import com.np.process.domain.growth.AdventureId
+import com.np.process.domain.growth.AdventureSection
+import com.np.process.domain.hobbies.HobbyFocus
+import com.np.process.domain.hobbies.HobbyFocusId
 import com.np.process.domain.hobbies.HobbyId
-import com.np.process.domain.hobbies.HobbyLesson
-import com.np.process.domain.hobbies.HobbyLessonId
-import com.np.process.domain.hobbies.HobbyPracticeId
-import com.np.process.domain.hobbies.HobbyPracticeSession
 import com.np.process.domain.hobbies.HobbySection
-import com.np.process.domain.hobbies.PracticeMinutes
-import com.np.process.domain.me.WeightKg
-import com.np.process.domain.me.WeightSnapshot
-import com.np.process.domain.me.WeightSnapshotId
 import com.np.process.domain.mind.JournalEntry
 import com.np.process.domain.mind.JournalEntryId
 import com.np.process.domain.mind.WritingPiece
 import com.np.process.domain.mind.WritingPieceId
 import com.np.process.domain.movement.DistanceKm
 import com.np.process.domain.movement.DurationMinutes
-import com.np.process.domain.movement.MovementSection
-import com.np.process.domain.movement.MovementWorkoutItem
 import com.np.process.domain.movement.RpeScore
+import com.np.process.domain.nextactions.NextActionEstimate
+import com.np.process.domain.nextactions.NextActionId
+import com.np.process.domain.nextactions.NextActionItem
+import com.np.process.domain.nextactions.NextActionTimeLog
+import com.np.process.domain.nextactions.NextActionTimeLogId
 import com.np.process.domain.movement.RunningSession
 import com.np.process.domain.movement.RunningSessionId
 import com.np.process.domain.movement.WeeklyRhythmProgress
 import com.np.process.domain.movement.WeeklyZone2Progress
-import com.np.process.domain.movement.WorkoutQueueItemId
 import com.np.process.domain.navigation.ScreenRegistry
 import com.np.process.domain.people.CatchUpKind
 import com.np.process.domain.people.CatchUpLog
@@ -66,7 +62,6 @@ class DashboardPoliciesTest {
     @Test
     fun buildTodayFeed_sortsChronologicallyAcrossDomainsWithXpAmounts() {
         val mealMillis = today.atTime(8, 30).atZone(zone).toInstant().toEpochMilli()
-        val weightMillis = today.atTime(7, 0).atZone(zone).toInstant().toEpochMilli()
         val runMillis = today.atTime(18, 0).atZone(zone).toInstant().toEpochMilli()
 
         val feed =
@@ -85,8 +80,6 @@ class DashboardPoliciesTest {
                             updatedAtEpochMillis = runMillis,
                         ),
                     ),
-                strengthSessions = emptyList(),
-                mobilitySessions = emptyList(),
                 mealEntries =
                     listOf(
                         MealEntry(
@@ -99,17 +92,6 @@ class DashboardPoliciesTest {
                             createdAtEpochMillis = mealMillis + 5_000L,
                         ),
                     ),
-                weightSnapshots =
-                    listOf(
-                        WeightSnapshot(
-                            id = WeightSnapshotId(1),
-                            weightKg = WeightKg(71.5),
-                            date = today,
-                            note = null,
-                            updatedAtEpochMillis = weightMillis,
-                        ),
-                    ),
-                eyesightSnapshots = emptyList(),
                 journalEntries =
                     listOf(
                         JournalEntry(
@@ -127,22 +109,6 @@ class DashboardPoliciesTest {
                             title = "Essay",
                             body = "Body",
                             updatedAtEpochMillis = runMillis + 2_000L,
-                        ),
-                    ),
-                hobbySectionsById =
-                    mapOf(
-                        HobbyId(1) to HobbySection(HobbyId(1), "Music", HobbySection.DEFAULT_MUSIC_DAYS, 0, 1L),
-                    ),
-                hobbyPractices =
-                    listOf(
-                        HobbyPracticeSession(
-                            id = HobbyPracticeId(1),
-                            hobbyId = HobbyId(1),
-                            date = today,
-                            durationMinutes = PracticeMinutes(30),
-                            lessonTitle = "Scales",
-                            notes = null,
-                            updatedAtEpochMillis = runMillis + 3_000L,
                         ),
                     ),
                 completedTasksToday =
@@ -176,17 +142,6 @@ class DashboardPoliciesTest {
                             updatedAtEpochMillis = runMillis + 5_000L,
                         ),
                     ),
-                studySessionsToday =
-                    listOf(
-                        StudySession(
-                            id = StudySessionId(1),
-                            date = today,
-                            durationMinutes = GrowthMinutes(35),
-                            topicTitle = "Compilers",
-                            notes = null,
-                            updatedAtEpochMillis = runMillis + 6_000L,
-                        ),
-                    ),
                 peopleById =
                     mapOf(
                         PersonId(1) to PersonRecord(PersonId(1), "Mom", SocialCircle.FAMILY, null, null, null, 1L),
@@ -205,16 +160,19 @@ class DashboardPoliciesTest {
             )
 
         assertEquals(
-            listOf("Weight", "Food", "Running", "Journal", "Writing", "Music", "Responsibilities", "Finances", "Growth", "People"),
+            listOf("Food", "Running", "Journal", "Writing", "Responsibilities", "Finances", "People"),
             feed.map { it.domainTag },
         )
-        assertEquals(listOf(25, 25, 100, 25, 50, 50, 25, 25, 50, 25), feed.map { it.xpEarned })
+        assertEquals(listOf(25, 100, 25, 50, 25, 25, 25), feed.map { it.xpEarned })
     }
 
     @Test
     fun buildUpNextCues_reflectsActiveDomainProgressAndClearsWhenComplete() {
         val musicSection = HobbySection(HobbyId(1), "Music", HobbySection.DEFAULT_MUSIC_DAYS, 0, 1L)
         val artSection = HobbySection(HobbyId(2), "Art", HobbySection.DEFAULT_ART_DAYS, 1, 1L)
+        val artPerspectiveFocus = HobbyFocus(HobbyFocusId(10), artSection.id, "Perspective", 0, 1L)
+        val appDevSection = AdventureSection(AdventureId(1), "App Dev", setOf(today.dayOfWeek), 0, 1L)
+        val appDevUiFocus = AdventureFocus(AdventureFocusId(20), appDevSection.id, "UI", 0, 1L)
         val cuesMissingAll =
             DashboardPolicies.buildUpNextCues(
                 today = today,
@@ -223,17 +181,14 @@ class DashboardPoliciesTest {
                 todayRunsCount = 0,
                 todayMeals = emptyList(),
                 todayJournalCount = 0,
-                hasWeightSnapshot = false,
                 hobbySections = listOf(musicSection, artSection),
-                todayHobbyPractices = emptyList(),
-                pendingHobbyLessons =
-                    listOf(
-                        HobbyLesson(HobbyLessonId(1), artSection.id, "Perspective", null, false, 0, null, 1L),
-                    ),
+                hobbyFocuses = listOf(artPerspectiveFocus),
+                completedHobbyFocusIdsToday = emptySet(),
                 remainingResponsibilitiesCount = 2,
                 dueSoonUnpaidBillsCount = 1,
-                growthCueRecommendation =
-                    GrowthCueRecommendation(ScreenRegistry.GROWTH_SECTION_VENTURES, "Venture: Ship MVP"),
+                adventureSections = listOf(appDevSection),
+                adventureFocuses = listOf(appDevUiFocus),
+                completedAdventureFocusIdsToday = emptySet(),
                 peopleCueRecommendation =
                     PeopleCueRecommendation(ScreenRegistry.PEOPLE_SECTION_OCCASIONS, "Occasion: Mom Birthday"),
             )
@@ -247,7 +202,6 @@ class DashboardPoliciesTest {
                 ScreenRegistry.FOOD,
                 ScreenRegistry.MIND_JOURNAL,
                 ScreenRegistry.HOBBIES,
-                ScreenRegistry.ME,
             ),
             cuesMissingAll.map { it.targetScreenId },
         )
@@ -257,12 +211,13 @@ class DashboardPoliciesTest {
         val finCue = cuesMissingAll.first { it.targetScreenId == ScreenRegistry.FINANCES }
         assertEquals(ScreenRegistry.FINANCES_SECTION_BILLS, finCue.targetSectionId)
         val growthCue = cuesMissingAll.first { it.targetScreenId == ScreenRegistry.GROWTH }
-        assertEquals(ScreenRegistry.GROWTH_SECTION_VENTURES, growthCue.targetSectionId)
+        assertEquals(appDevSection.sectionId, growthCue.targetSectionId)
+        assertEquals("App Dev", growthCue.subtitle)
         val peopleCue = cuesMissingAll.first { it.targetScreenId == ScreenRegistry.PEOPLE }
         assertEquals(ScreenRegistry.PEOPLE_SECTION_OCCASIONS, peopleCue.targetSectionId)
         val hobbyCue = cuesMissingAll.first { it.targetScreenId == ScreenRegistry.HOBBIES }
         assertEquals(artSection.sectionId, hobbyCue.targetSectionId)
-        assertEquals("Art · Next: Perspective", hobbyCue.subtitle)
+        assertEquals("Art", hobbyCue.subtitle)
 
         val tuesdayGame =
             HobbySection(
@@ -290,10 +245,9 @@ class DashboardPoliciesTest {
                         ),
                     ),
                 todayJournalCount = 1,
-                hasWeightSnapshot = true,
                 hobbySections = listOf(musicSection, artSection, tuesdayGame),
             ).single { it.targetScreenId == ScreenRegistry.HOBBIES }
-        assertEquals("Due today: Art, Game", combinedCue.subtitle)
+        assertEquals("Art, Game", combinedCue.subtitle)
         assertEquals(artSection.sectionId, combinedCue.targetSectionId)
 
         val cuesAllDone =
@@ -315,23 +269,14 @@ class DashboardPoliciesTest {
                         ),
                     ),
                 todayJournalCount = 1,
-                hasWeightSnapshot = true,
                 hobbySections = listOf(musicSection, artSection),
-                todayHobbyPractices =
-                    listOf(
-                        HobbyPracticeSession(
-                            id = HobbyPracticeId(2),
-                            hobbyId = artSection.id,
-                            date = today,
-                            durationMinutes = null,
-                            lessonTitle = "Perspective",
-                            notes = null,
-                            updatedAtEpochMillis = 1L,
-                        ),
-                    ),
+                hobbyFocuses = listOf(artPerspectiveFocus),
+                completedHobbyFocusIdsToday = setOf(artPerspectiveFocus.id),
+                adventureSections = listOf(appDevSection),
+                adventureFocuses = listOf(appDevUiFocus),
+                completedAdventureFocusIdsToday = setOf(appDevUiFocus.id),
                 remainingResponsibilitiesCount = 0,
                 dueSoonUnpaidBillsCount = 0,
-                growthCueRecommendation = null,
                 peopleCueRecommendation = null,
             )
         assertTrue(cuesAllDone.isEmpty())
@@ -347,7 +292,6 @@ class DashboardPoliciesTest {
                 todayRunsCount = 0,
                 todayMeals = emptyList(),
                 todayJournalCount = 1,
-                hasWeightSnapshot = true,
             )
         assertTrue(beforeRunToday.any { it.id == "cue_movement_today" })
 
@@ -359,7 +303,6 @@ class DashboardPoliciesTest {
                 todayRunsCount = 1,
                 todayMeals = emptyList(),
                 todayJournalCount = 1,
-                hasWeightSnapshot = true,
             )
         assertFalse(afterRunToday.any { it.id == "cue_movement_today" })
     }
@@ -375,7 +318,6 @@ class DashboardPoliciesTest {
                 today = today,
                 weeklyZone2Progress = WeeklyZone2Progress(1, 3, monday, sunday, nextOnDate = today.plusDays(1)),
                 todayRunsCount = 0,
-                hasWeightSnapshot = true,
                 todayJournalCount = 1,
             )
         assertFalse(deferredRunOnly.any { it.id == "cue_movement_today" })
@@ -386,32 +328,18 @@ class DashboardPoliciesTest {
                 today = today,
                 weeklyZone2Progress = WeeklyZone2Progress(1, 3, monday, sunday, nextOnDate = today),
                 todayRunsCount = 0,
-                hasWeightSnapshot = true,
                 todayJournalCount = 1,
             )
         val resumedCue = resumedToday.first { it.id == "cue_movement_today" }
         assertEquals(ScreenRegistry.MOVEMENT_SECTION_RUNNING, resumedCue.targetSectionId)
 
-        // Multiple Movement sections (Running deferred, Strength + Mobility eligible with Strength queued workout)
-        val queuedStrength =
-            MovementWorkoutItem(
-                id = WorkoutQueueItemId(1),
-                section = MovementSection.STRENGTH,
-                title = "Upper Push",
-                notes = null,
-                isCompleted = false,
-                sortOrder = 0,
-                completedAtEpochMillis = null,
-                updatedAtEpochMillis = 10L,
-            )
+        // Multiple Movement sections (Running deferred, Strength + Mobility eligible)
         val combined =
             DashboardPolicies.buildUpNextCues(
                 today = today,
                 weeklyZone2Progress = WeeklyZone2Progress(1, 3, monday, sunday, nextOnDate = today.plusDays(2)),
                 weeklyStrengthProgress = WeeklyRhythmProgress(0, 2, monday, sunday),
                 weeklyMobilityProgress = WeeklyRhythmProgress(1, 3, monday, sunday),
-                pendingMovementWorkouts = listOf(queuedStrength),
-                hasWeightSnapshot = true,
                 todayJournalCount = 1,
             )
         val movementCues = combined.filter { it.targetScreenId == ScreenRegistry.MOVEMENT }
@@ -419,9 +347,24 @@ class DashboardPoliciesTest {
         val cue = movementCues.single()
         assertEquals("Movement", cue.title)
         assertEquals(ScreenRegistry.MOVEMENT_SECTION_STRENGTH, cue.targetSectionId)
-        assertTrue(cue.subtitle.contains("Strength: Upper Push (0/2)"))
+        assertTrue(cue.subtitle.contains("Strength (0/2)"))
         assertTrue(cue.subtitle.contains("Mobility (1/3)"))
         assertFalse(cue.subtitle.contains("Running"))
+
+        // Completing a Strength focus Next-Action today clears Strength from today's cue, leaving Mobility
+        val afterStrengthToday =
+            DashboardPolicies.buildUpNextCues(
+                today = today,
+                weeklyZone2Progress = WeeklyZone2Progress(1, 3, monday, sunday, nextOnDate = today.plusDays(2)),
+                weeklyStrengthProgress = WeeklyRhythmProgress(1, 2, monday, sunday),
+                weeklyMobilityProgress = WeeklyRhythmProgress(1, 3, monday, sunday),
+                todayStrengthCount = 1,
+                todayJournalCount = 1,
+            )
+        val afterCue = afterStrengthToday.first { it.targetScreenId == ScreenRegistry.MOVEMENT }
+        assertEquals(ScreenRegistry.MOVEMENT_SECTION_MOBILITY, afterCue.targetSectionId)
+        assertFalse(afterCue.subtitle.contains("Strength"))
+        assertTrue(afterCue.subtitle.contains("Mobility · 2 sessions remaining (1/3 this week)"))
     }
 
     @Test
@@ -491,7 +434,6 @@ class DashboardPoliciesTest {
                     todayRunsCount = 1,
                     todayMeals = meals,
                     todayJournalCount = 1,
-                    hasWeightSnapshot = true,
                 ).firstOrNull { it.id == "cue_food_today" }
 
         assertEquals("Breakfast not logged today yet", foodCueAt(LocalTime.of(9, 30), emptyList())?.subtitle)
@@ -507,5 +449,59 @@ class DashboardPoliciesTest {
 
         assertEquals("Snack not logged today yet", foodCueAt(LocalTime.of(21, 30), listOf(breakfast, lunch, dinner))?.subtitle)
         assertEquals(null, foodCueAt(LocalTime.of(21, 30), listOf(snack)))
+    }
+
+    @Test
+    fun nextActions_feedTodayWithProportionalXpAndSurfaceHeadCue() {
+        val activeItem =
+            NextActionItem(
+                id = NextActionId(1L),
+                action = "Outline RFC",
+                successCriteria = "Sections ready",
+                estimate = NextActionEstimate.MIN_30,
+                parent = null,
+                parentSnapshotTitle = null,
+                queuePosition = 1,
+                timeLogs = emptyList(),
+                completedDate = null,
+                completedAtEpochMillis = null,
+                createdAtEpochMillis = 10L,
+                updatedAtEpochMillis = 10L,
+            )
+        val log =
+            NextActionTimeLog(
+                id = NextActionTimeLogId(5L),
+                nextActionId = NextActionId(1L),
+                durationMinutes = 25,
+                loggedDate = today,
+                loggedAtEpochMillis = 500L,
+            )
+
+        val feed =
+            DashboardPolicies.buildTodayFeed(
+                today = today,
+                zoneId = ZoneOffset.UTC,
+                runningSessions = emptyList(),
+                mealEntries = emptyList(),
+                nextActionsById = mapOf(activeItem.id to activeItem),
+                nextActionTimeLogsToday = listOf(log),
+            )
+        assertEquals(1, feed.size)
+        assertEquals("Next-Actions", feed.first().domainTag)
+        assertEquals("Outline RFC (+25m)", feed.first().summary)
+        assertEquals(25, feed.first().xpEarned)
+        assertEquals(ScreenRegistry.NEXT_ACTIONS_SECTION_PIPELINE, feed.first().targetSectionId)
+
+        val cues =
+            DashboardPolicies.buildUpNextCues(
+                today = today,
+                weeklyZone2Progress = WeeklyZone2Progress(3, 3, today, today.plusDays(6)),
+                todayRunsCount = 1,
+                todayJournalCount = 1,
+                activeNextActions = listOf(activeItem),
+            )
+        val nextCue = cues.first { it.targetScreenId == ScreenRegistry.NEXT_ACTIONS }
+        assertEquals("#1: Outline RFC (30m)", nextCue.subtitle)
+        assertEquals(ScreenRegistry.NEXT_ACTIONS_SECTION_PIPELINE, nextCue.targetSectionId)
     }
 }

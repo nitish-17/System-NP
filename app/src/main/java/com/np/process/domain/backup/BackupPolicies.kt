@@ -8,39 +8,33 @@ object BackupPolicies {
 
     fun buildSummary(payload: AppBackupPayload): BackupSummary {
         val activityAndLogs =
-            payload.weightSnapshots.size +
-                payload.eyesightSnapshots.size +
-                payload.mealEntries.size +
+            payload.mealEntries.size +
                 payload.runningSessions.size +
-                payload.strengthSessions.size +
-                payload.mobilitySessions.size +
                 payload.journalEntries.size +
                 payload.writingPieces.size +
-                payload.hobbyPractices.size +
                 payload.routineCompletions.size +
                 payload.balanceSnapshots.size +
                 payload.billPayments.size +
-                payload.studySessions.size +
-                payload.ventureUpdates.size +
                 payload.catchUpLogs.size +
-                payload.scratchpadEntries.size
+                payload.scratchpadEntries.size +
+                payload.nextActionTimeLogs.size
 
         val trackersAndPlans =
             (if (payload.profileBaseline != null) 1 else 0) +
                 payload.personalPrinciples.size +
-                payload.movementWorkoutItems.size +
+                payload.movementFocuses.size +
                 payload.hobbySections.size +
-                payload.hobbyLessons.size +
+                payload.hobbyFocuses.size +
                 payload.tasks.size +
                 payload.routines.size +
                 payload.financialAccounts.size +
                 payload.recurringBills.size +
-                payload.learningTopics.size +
-                payload.ventures.size +
-                payload.certTalks.size +
+                payload.adventureSections.size +
+                payload.adventureFocuses.size +
                 payload.people.size +
                 payload.occasions.size +
-                payload.itemSteps.size
+                payload.itemSteps.size +
+                payload.nextActions.size
 
         return BackupSummary(
             totalRecords = activityAndLogs + trackersAndPlans,

@@ -7,15 +7,11 @@ import com.np.process.domain.food.FoodRepository
 import com.np.process.domain.food.MealEntry
 import com.np.process.domain.food.MealEntryId
 import com.np.process.domain.food.MealSlot
-import com.np.process.domain.me.EyePrescription
-import com.np.process.domain.me.EyesightSnapshotId
-import com.np.process.domain.me.MeLoadState
-import com.np.process.domain.me.MeRepository
-import com.np.process.domain.me.MeSummary
-import com.np.process.domain.me.ProfileBaseline
-import com.np.process.domain.me.WeightKg
-import com.np.process.domain.me.WeightSnapshot
-import com.np.process.domain.me.WeightSnapshotId
+import com.np.process.domain.settings.ProfileBaseline
+import com.np.process.domain.settings.SettingsLoadState
+import com.np.process.domain.settings.SettingsRepository
+import com.np.process.domain.settings.ThemeMode
+import com.np.process.domain.settings.WeightKg
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.ExperimentalCoroutinesApi
 import kotlinx.coroutines.flow.Flow
@@ -57,32 +53,21 @@ class FoodViewModelTest {
     }
 
     @Test
-    fun dateNavigationAndMealCrud_syncsLatestWeightFromMe() =
+    fun dateNavigationAndMealCrud_syncsWeightFromSettingsProfile() =
         runTest {
             val foodRepo = FakeFoodRepository()
-            val meRepo =
-                FakeMeRepository(
-                    MeSummary(
-                        weightSnapshots =
-                            listOf(
-                                WeightSnapshot(
-                                    id = WeightSnapshotId(1),
-                                    weightKg = WeightKg(72.0),
-                                    date = LocalDate.of(2026, 12, 2),
-                                    note = null,
-                                    updatedAtEpochMillis = 100L,
-                                ),
-                            ),
-                    ),
+            val settingsRepo =
+                FakeSettingsRepository(
+                    ProfileBaseline(weightKg = WeightKg(72.0)),
                 )
-            val viewModel = FoodViewModel(foodRepo, meRepo, TimeProvider(fixedClock))
+            val viewModel = FoodViewModel(foodRepo, settingsRepo, TimeProvider(fixedClock))
             backgroundScope.launch(UnconfinedTestDispatcher(testScheduler)) {
                 viewModel.uiState.collect {}
             }
 
             val emptyToday = viewModel.uiState.value as FoodUiState.Empty
             assertEquals(LocalDate.of(2026, 12, 2), emptyToday.selectedDate)
-            assertEquals(72.0, emptyToday.latestWeight?.weightKg?.value ?: 0.0, 0.0)
+            assertEquals(72.0, emptyToday.weightKg?.value ?: 0.0, 0.0)
 
             // Log meal on Today with FillCurrentTime
             viewModel.onEvent(FoodEvent.OpenAddMeal(MealSlot.BREAKFAST))
@@ -120,7 +105,7 @@ class FoodViewModelTest {
             foodRepo.upsertMealEntry(null, LocalDate.of(2026, 11, 29), MealSlot.DINNER, "Dal rice", null, null)
             foodRepo.upsertMealEntry(null, LocalDate.of(2026, 12, 2), MealSlot.LUNCH, "Grilled chicken", null, null)
 
-            val viewModel = FoodViewModel(foodRepo, FakeMeRepository(), TimeProvider(fixedClock))
+            val viewModel = FoodViewModel(foodRepo, FakeSettingsRepository(), TimeProvider(fixedClock))
             backgroundScope.launch(UnconfinedTestDispatcher(testScheduler)) {
                 viewModel.uiState.collect {}
             }
@@ -140,7 +125,7 @@ class FoodViewModelTest {
     fun saveFailure_preservesEnteredEditorInput() =
         runTest {
             val foodRepo = FakeFoodRepository(failWrites = true)
-            val viewModel = FoodViewModel(foodRepo, FakeMeRepository(), TimeProvider(fixedClock))
+            val viewModel = FoodViewModel(foodRepo, FakeSettingsRepository(), TimeProvider(fixedClock))
             backgroundScope.launch(UnconfinedTestDispatcher(testScheduler)) {
                 viewModel.uiState.collect {}
             }
@@ -215,37 +200,21 @@ class FoodViewModelTest {
         }
     }
 
-    private class FakeMeRepository(
-        initialSummary: MeSummary = MeSummary(),
-    ) : MeRepository {
-        private val stateFlow = MutableStateFlow<MeLoadState>(MeLoadState.Loaded(initialSummary))
+    private class FakeSettingsRepository(
+        initialBaseline: ProfileBaseline = ProfileBaseline(),
+    ) : SettingsRepository {
+        private val profileFlow = MutableStateFlow(initialBaseline)
 
-        override val meState: Flow<MeLoadState> = stateFlow
+        override val themeModeState: Flow<SettingsLoadState> =
+            MutableStateFlow(SettingsLoadState.Loaded(ThemeMode.LIGHT))
 
-        override fun retryLoad() = Unit
+        override val profileBaselineFlow: Flow<ProfileBaseline> = profileFlow
 
-        override fun observeLatestWeight(): Flow<WeightSnapshot?> =
-            stateFlow.map { (it as? MeLoadState.Loaded)?.summary?.latestWeight }
+        override suspend fun setThemeMode(mode: ThemeMode): Result<Unit> = Result.success(Unit)
 
-        override suspend fun saveProfileBaseline(baseline: ProfileBaseline): Result<Unit> = Result.success(Unit)
-
-        override suspend fun upsertWeightSnapshot(
-            id: WeightSnapshotId?,
-            weightKg: WeightKg,
-            date: LocalDate,
-            note: String?,
-        ): Result<Unit> = Result.success(Unit)
-
-        override suspend fun deleteWeightSnapshot(id: WeightSnapshotId): Result<Unit> = Result.success(Unit)
-
-        override suspend fun upsertEyesightSnapshot(
-            id: EyesightSnapshotId?,
-            date: LocalDate,
-            leftEye: EyePrescription,
-            rightEye: EyePrescription,
-            note: String?,
-        ): Result<Unit> = Result.success(Unit)
-
-        override suspend fun deleteEyesightSnapshot(id: EyesightSnapshotId): Result<Unit> = Result.success(Unit)
+        override suspend fun saveProfileBaseline(baseline: ProfileBaseline): Result<Unit> {
+            profileFlow.value = baseline
+            return Result.success(Unit)
+        }
     }
 }

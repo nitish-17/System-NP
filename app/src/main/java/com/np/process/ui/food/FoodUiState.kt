@@ -4,7 +4,7 @@ import com.np.process.domain.food.ExportWindow
 import com.np.process.domain.food.MealEntry
 import com.np.process.domain.food.MealEntryId
 import com.np.process.domain.food.MealSlot
-import com.np.process.domain.me.WeightSnapshot
+import com.np.process.domain.settings.WeightKg
 import java.time.LocalDate
 
 // State: state/food.md#4-screen-states
@@ -14,7 +14,7 @@ sealed interface FoodUiState {
     data class Empty(
         val selectedDate: LocalDate,
         val today: LocalDate,
-        val latestWeight: WeightSnapshot?,
+        val weightKg: WeightKg?,
         val activeEditor: MealEditorState? = null,
         val exportReport: ExportReportState? = null,
         val inlineErrorMessage: String? = null,
@@ -23,7 +23,7 @@ sealed interface FoodUiState {
     data class Content(
         val selectedDate: LocalDate,
         val today: LocalDate,
-        val latestWeight: WeightSnapshot?,
+        val weightKg: WeightKg?,
         val entriesBySlot: Map<MealSlot, List<MealEntry>>,
         val activeEditor: MealEditorState? = null,
         val exportReport: ExportReportState? = null,

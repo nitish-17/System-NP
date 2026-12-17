@@ -162,13 +162,36 @@ class NavigationShellPolicyTest {
     }
 
     @Test
+    fun defaultPinnedLineup_pinsNineCoreScreensInOrderAndKeepsRareScreensUnpinned() {
+        assertEquals(
+            listOf(
+                ScreenRegistry.DASHBOARD,
+                ScreenRegistry.NEXT_ACTIONS,
+                ScreenRegistry.RESPONSIBILITIES,
+                ScreenRegistry.SCRATCHPAD,
+                ScreenRegistry.FOOD,
+                ScreenRegistry.MOVEMENT,
+                ScreenRegistry.GROWTH,
+                ScreenRegistry.HOBBIES,
+                ScreenRegistry.MIND_JOURNAL,
+            ),
+            ScreenRegistry.defaultPinnedScreenIds,
+        )
+        assertTrue(ScreenRegistry.FINANCES !in ScreenRegistry.defaultPinnedScreenIds)
+        assertTrue(ScreenRegistry.PEOPLE !in ScreenRegistry.defaultPinnedScreenIds)
+        assertTrue(ScreenRegistry.SCREENS_LIST !in ScreenRegistry.defaultPinnedScreenIds)
+        assertTrue(ScreenRegistry.SETTINGS !in ScreenRegistry.defaultPinnedScreenIds)
+        assertNull(ScreenRegistry.findById(ScreenId("me")))
+    }
+
+    @Test
     fun rareSwipeTarget_returnsScreensListOnlyForUnpinnedContentScreens() {
         val pinned = listOf(ScreenRegistry.RESPONSIBILITIES, ScreenRegistry.FOOD)
 
-        assertTrue(NavigationShellPolicy.isRareContentScreen(ScreenRegistry.ME, pinned))
+        assertTrue(NavigationShellPolicy.isRareContentScreen(ScreenRegistry.FINANCES, pinned))
         assertEquals(
             ScreenRegistry.SCREENS_LIST,
-            NavigationShellPolicy.resolveRareSwipeTarget(ScreenRegistry.ME, pinned),
+            NavigationShellPolicy.resolveRareSwipeTarget(ScreenRegistry.FINANCES, pinned),
         )
 
         assertFalse(NavigationShellPolicy.isRareContentScreen(ScreenRegistry.RESPONSIBILITIES, pinned))
@@ -198,7 +221,7 @@ class NavigationShellPolicyTest {
             BackAction.NavigateTo(ScreenRegistry.SCREENS_LIST),
             NavigationShellPolicy.resolveSystemBack(
                 isDrawerOpen = false,
-                activeScreenId = ScreenRegistry.ME,
+                activeScreenId = ScreenRegistry.FINANCES,
                 pinned = pinned,
             ),
         )
@@ -260,23 +283,13 @@ class NavigationShellPolicyTest {
     }
 
     @Test
-    fun meScreen_isRegisteredAsFeatureRareScreenAndPinnable() {
-        val meDescriptor = ScreenRegistry.findById(ScreenRegistry.ME)
-        assertEquals(ScreenKind.FEATURE, meDescriptor?.kind)
-        assertTrue(ScreenRegistry.ME !in ScreenRegistry.defaultPinnedScreenIds)
-        assertTrue(
-            NavigationShellPolicy.isRareContentScreen(
-                ScreenRegistry.ME,
-                ScreenRegistry.defaultPinnedScreenIds,
-            ),
-        )
-
-        val pinnedWithMe =
-            NavigationShellPolicy.pinScreen(
-                ScreenRegistry.defaultPinnedScreenIds,
-                ScreenRegistry.ME,
+    fun retiredMeScreen_isDroppedFromPinnedAndNavigation() {
+        assertNull(ScreenRegistry.findById(ScreenId("me")))
+        val normalized =
+            NavigationShellPolicy.normalizePinnedScreenIds(
+                rawIds = listOf(ScreenRegistry.DASHBOARD, ScreenId("me"), ScreenRegistry.FOOD),
             )
-        assertTrue(ScreenRegistry.ME in pinnedWithMe)
+        assertEquals(listOf(ScreenRegistry.DASHBOARD, ScreenRegistry.FOOD), normalized)
     }
 
     @Test
@@ -360,13 +373,10 @@ class NavigationShellPolicyTest {
     }
 
     @Test
-    fun hobbiesScreen_isRegisteredAsRareFeatureWithDynamicSections() {
+    fun hobbiesScreen_isRegisteredAsPinnedFeatureWithDynamicSections() {
         val hobbies = ScreenRegistry.findById(ScreenRegistry.HOBBIES)!!
         assertEquals(ScreenKind.FEATURE, hobbies.kind)
-        assertTrue(ScreenRegistry.HOBBIES !in ScreenRegistry.defaultPinnedScreenIds)
-        val pinnedWithHobbies =
-            NavigationShellPolicy.pinScreen(ScreenRegistry.defaultPinnedScreenIds, ScreenRegistry.HOBBIES)
-        assertTrue(ScreenRegistry.HOBBIES in pinnedWithHobbies)
+        assertTrue(ScreenRegistry.HOBBIES in ScreenRegistry.defaultPinnedScreenIds)
         assertTrue(NavigationShellPolicy.visibleSectionsFor(hobbies).isEmpty())
         assertEquals(
             listOf("Music", "Game"),
@@ -406,14 +416,11 @@ class NavigationShellPolicyTest {
     }
 
     @Test
-    fun growthScreen_isRegisteredAsRareFeatureWithThreeSections() {
+    fun growthScreen_isRegisteredAsPinnedFeatureWithDynamicSections() {
         val growth = ScreenRegistry.findById(ScreenRegistry.GROWTH)!!
         assertEquals(ScreenKind.FEATURE, growth.kind)
-        assertTrue(ScreenRegistry.GROWTH !in ScreenRegistry.defaultPinnedScreenIds)
-        assertEquals(
-            listOf("Upskilling", "Ventures", "Certs & Talks"),
-            NavigationShellPolicy.visibleSectionsFor(growth).map { it.title },
-        )
+        assertTrue(ScreenRegistry.GROWTH in ScreenRegistry.defaultPinnedScreenIds)
+        assertTrue(NavigationShellPolicy.visibleSectionsFor(growth).isEmpty())
     }
 
     @Test
@@ -428,10 +435,37 @@ class NavigationShellPolicyTest {
     }
 
     @Test
-    fun scratchpadScreen_isRegisteredAsPinnedFeatureWithNoSections() {
-        val scratchpad = ScreenRegistry.findById(ScreenRegistry.SCRATCHPAD)!!
-        assertEquals(ScreenKind.FEATURE, scratchpad.kind)
+    fun inboxScreen_isRegisteredAsPinnedFeatureWithNoSections() {
+        val inbox = ScreenRegistry.findById(ScreenRegistry.SCRATCHPAD)!!
+        assertEquals("Inbox", inbox.title)
+        assertEquals(ScreenKind.FEATURE, inbox.kind)
         assertTrue(ScreenRegistry.SCRATCHPAD in ScreenRegistry.defaultPinnedScreenIds)
-        assertTrue(NavigationShellPolicy.visibleSectionsFor(scratchpad).isEmpty())
+        assertTrue(NavigationShellPolicy.visibleSectionsFor(inbox).isEmpty())
+    }
+
+    @Test
+    fun nextActionsScreen_isRegisteredAsPinnedWithTwoSectionsAndPromotesAfterDashboardOnce() {
+        val nextActions = ScreenRegistry.findById(ScreenRegistry.NEXT_ACTIONS)!!
+        assertEquals(ScreenKind.FEATURE, nextActions.kind)
+        assertTrue(ScreenRegistry.NEXT_ACTIONS in ScreenRegistry.defaultPinnedScreenIds)
+        assertEquals(
+            listOf("Pipeline", "History"),
+            NavigationShellPolicy.visibleSectionsFor(nextActions).map { it.title },
+        )
+
+        val promoted =
+            NavigationShellPolicy.promoteNextActionsOnce(
+                pinned = listOf(ScreenRegistry.DASHBOARD, ScreenRegistry.RESPONSIBILITIES, ScreenRegistry.FOOD),
+            )
+        assertEquals(
+            listOf(
+                ScreenRegistry.DASHBOARD,
+                ScreenRegistry.NEXT_ACTIONS,
+                ScreenRegistry.RESPONSIBILITIES,
+                ScreenRegistry.FOOD,
+            ),
+            promoted,
+        )
+        assertEquals(promoted, NavigationShellPolicy.promoteNextActionsOnce(promoted))
     }
 }

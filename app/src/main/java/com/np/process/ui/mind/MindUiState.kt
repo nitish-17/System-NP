@@ -5,8 +5,6 @@ import com.np.process.domain.mind.JournalEntryId
 import com.np.process.domain.mind.PersonalPrinciple
 import com.np.process.domain.mind.PersonalPrincipleId
 import com.np.process.domain.mind.PhilosophyPreset
-import com.np.process.domain.mind.ReflectionExportOptions
-import com.np.process.domain.mind.ReflectionExportWindow
 import com.np.process.domain.mind.WritingPiece
 import com.np.process.domain.mind.WritingPieceId
 import java.time.LocalDate
@@ -24,7 +22,6 @@ sealed interface MindUiState {
         val expandedWritingIds: Set<Long> = emptySet(),
         val activeEditor: ActiveMindEditor? = null,
         val pendingDelete: PendingMindDelete? = null,
-        val exportDialog: ReflectionExportDialogState? = null,
         val inlineErrorMessage: String? = null,
         val today: LocalDate,
     ) : MindUiState
@@ -71,12 +68,6 @@ sealed interface PendingMindDelete {
 
     data class Writing(val piece: WritingPiece) : PendingMindDelete
 }
-
-data class ReflectionExportDialogState(
-    val options: ReflectionExportOptions,
-    val reportText: String,
-    val statusMessage: String? = null,
-)
 
 sealed interface MindEvent {
     data object RetryLoad : MindEvent
@@ -130,20 +121,4 @@ sealed interface MindEvent {
     data object CancelDelete : MindEvent
 
     data object ConfirmDelete : MindEvent
-
-    data object OpenExportDialog : MindEvent
-
-    data object CloseExportDialog : MindEvent
-
-    data class SelectExportWindow(val window: ReflectionExportWindow) : MindEvent
-
-    data object ToggleExportJournal : MindEvent
-
-    data object ToggleExportWriting : MindEvent
-
-    data object ToggleExportPrinciples : MindEvent
-
-    data object ToggleExportMeFocus : MindEvent
-
-    data class ExportActionStatus(val message: String) : MindEvent
 }

@@ -12,8 +12,7 @@ import com.np.process.domain.food.FoodRepository
 import com.np.process.domain.food.MealEntry
 import com.np.process.domain.food.MealSlot
 import com.np.process.domain.food.MealValidationResult
-import com.np.process.domain.me.MeLoadState
-import com.np.process.domain.me.MeRepository
+import com.np.process.domain.settings.SettingsRepository
 import com.np.process.ui.common.formatCompactTime
 import kotlinx.coroutines.ExperimentalCoroutinesApi
 import kotlinx.coroutines.flow.MutableStateFlow
@@ -39,7 +38,7 @@ private data class EphemeralFoodState(
 @OptIn(ExperimentalCoroutinesApi::class)
 class FoodViewModel(
     private val foodRepository: FoodRepository,
-    private val meRepository: MeRepository,
+    private val settingsRepository: SettingsRepository,
     private val timeProvider: TimeProvider,
 ) : ViewModel() {
     private val selectedDateFlow = MutableStateFlow(timeProvider.currentDate())
@@ -67,13 +66,12 @@ class FoodViewModel(
         combine(
             selectedDateFlow,
             dayMealsFlow,
-            meRepository.meState,
+            settingsRepository.profileBaselineFlow,
             exportEntriesFlow,
             ephemeralState,
-        ) { selectedDate, loadState, meState, exportEntries, local ->
+        ) { selectedDate, loadState, profileBaseline, exportEntries, local ->
             val today = timeProvider.currentDate()
-            val meSummary = (meState as? MeLoadState.Loaded)?.summary
-            val latestWeight = meSummary?.latestWeight
+            val weightKg = profileBaseline.weightKg
             val exportReport =
                 local.exportWindow?.let { window ->
                     ExportReportState(
@@ -83,7 +81,7 @@ class FoodViewModel(
                                 anchorDate = selectedDate,
                                 window = window,
                                 entries = exportEntries,
-                                meSummary = meSummary,
+                                profileBaseline = profileBaseline,
                                 today = today,
                             ),
                         statusMessage = local.exportStatusMessage,
@@ -98,7 +96,7 @@ class FoodViewModel(
                         FoodUiState.Empty(
                             selectedDate = selectedDate,
                             today = today,
-                            latestWeight = latestWeight,
+                            weightKg = weightKg,
                             activeEditor = local.activeEditor,
                             exportReport = exportReport,
                             inlineErrorMessage = local.inlineErrorMessage,
@@ -107,7 +105,7 @@ class FoodViewModel(
                         FoodUiState.Content(
                             selectedDate = selectedDate,
                             today = today,
-                            latestWeight = latestWeight,
+                            weightKg = weightKg,
                             entriesBySlot = FoodPolicies.groupBySlot(loadState.entries),
                             activeEditor = local.activeEditor,
                             exportReport = exportReport,
@@ -263,14 +261,14 @@ class FoodViewModel(
 
     class Factory(
         private val foodRepository: FoodRepository,
-        private val meRepository: MeRepository,
+        private val settingsRepository: SettingsRepository,
         private val timeProvider: TimeProvider,
     ) : ViewModelProvider.Factory {
         @Suppress("UNCHECKED_CAST")
         override fun <T : ViewModel> create(modelClass: Class<T>): T =
             FoodViewModel(
                 foodRepository = foodRepository,
-                meRepository = meRepository,
+                settingsRepository = settingsRepository,
                 timeProvider = timeProvider,
             ) as T
     }

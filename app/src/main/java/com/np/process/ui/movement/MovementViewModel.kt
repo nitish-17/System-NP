@@ -4,60 +4,73 @@ import androidx.lifecycle.ViewModel
 import androidx.lifecycle.ViewModelProvider
 import androidx.lifecycle.viewModelScope
 import com.np.process.domain.TimeProvider
-import com.np.process.domain.me.MeRepository
-import com.np.process.domain.movement.MobilitySession
-import com.np.process.domain.movement.MobilityValidationResult
+import com.np.process.domain.movement.MovementFocus
+import com.np.process.domain.movement.MovementFocusId
+import com.np.process.domain.movement.MovementFocusValidationResult
 import com.np.process.domain.movement.MovementLoadState
 import com.np.process.domain.movement.MovementPolicies
 import com.np.process.domain.movement.MovementQueuePolicies
 import com.np.process.domain.movement.MovementRepository
 import com.np.process.domain.movement.MovementSection
-import com.np.process.domain.movement.MovementWorkoutItem
 import com.np.process.domain.movement.RunningSession
 import com.np.process.domain.movement.RunningValidationResult
-import com.np.process.domain.movement.StrengthSession
-import com.np.process.domain.movement.StrengthValidationResult
-import com.np.process.domain.movement.WorkoutQueueItemId
-import com.np.process.domain.movement.WorkoutQueueValidationResult
+import com.np.process.domain.nextactions.NextActionParentType
+import com.np.process.domain.nextactions.NextActionsRepository
+import com.np.process.domain.settings.SettingsRepository
 import com.np.process.ui.common.formatCleanDecimal
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.SharingStarted
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.combine
+import kotlinx.coroutines.flow.flowOf
 import kotlinx.coroutines.flow.stateIn
 import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.launch
 
 private data class EphemeralMovementState(
-    val completedWorkoutsExpanded: Map<MovementSection, Boolean> = emptyMap(),
+    val selectedFocusIds: Map<MovementSection, MovementFocusId> = emptyMap(),
     val nextOnDatePickerSection: MovementSection? = null,
     val activeEditor: ActiveMovementEditor? = null,
     val pendingDelete: PendingMovementDelete? = null,
     val inlineErrorMessage: String? = null,
 )
 
-// State: state/movement.md#3-capabilities
+// State: state/movement.md#3-capabilities--behavior
 class MovementViewModel(
     private val movementRepository: MovementRepository,
-    private val meRepository: MeRepository,
+    private val settingsRepository: SettingsRepository,
     private val timeProvider: TimeProvider,
+    private val nextActionsRepository: NextActionsRepository? = null,
 ) : ViewModel() {
     private val ephemeralState = MutableStateFlow(EphemeralMovementState())
+
+    private val movementNextActionsFlow =
+        nextActionsRepository?.observeItemsByParentType(NextActionParentType.MOVEMENT_FOCUS)
+            ?: flowOf(emptyMap())
 
     val uiState: StateFlow<MovementUiState> =
         combine(
             movementRepository.movementState,
-            meRepository.observeLatestWeight(),
+            settingsRepository.profileBaselineFlow,
+            movementNextActionsFlow,
             ephemeralState,
-        ) { loadState, latestWeight, local ->
+        ) { loadState, profileBaseline, focusNextActions, local ->
             val today = timeProvider.currentDate()
             when (loadState) {
                 MovementLoadState.Loading -> MovementUiState.Loading
                 is MovementLoadState.Error -> MovementUiState.Error(loadState.message)
                 is MovementLoadState.Loaded -> {
                     val summary = loadState.summary
+                    val focusSectionById = summary.focuses.associate { it.id.value to it.section }
+                    fun completedDatesFor(section: MovementSection) =
+                        focusNextActions.entries
+                            .asSequence()
+                            .filter { (focusId, _) -> focusSectionById[focusId] == section }
+                            .flatMap { (_, items) -> items.completed.asSequence().mapNotNull { it.completedDate } }
+                            .toList()
+
                     MovementUiState.Content(
-                        latestWeight = latestWeight,
+                        weightKg = profileBaseline.weightKg,
                         weeklyProgress =
                             MovementPolicies.computeWeeklyZone2Progress(
                                 runs = summary.runningSessions,
@@ -67,24 +80,23 @@ class MovementViewModel(
                             ),
                         strengthProgress =
                             MovementQueuePolicies.computeWeeklyRhythmProgress(
-                                sessionDates = summary.strengthSessions.map { it.date },
+                                sessionDates = completedDatesFor(MovementSection.STRENGTH),
                                 today = today,
                                 targetPerWeek = summary.weeklyStrengthTarget,
                                 nextOnDate = summary.strengthNextOnDate,
                             ),
                         mobilityProgress =
                             MovementQueuePolicies.computeWeeklyRhythmProgress(
-                                sessionDates = summary.mobilitySessions.map { it.date },
+                                sessionDates = completedDatesFor(MovementSection.MOBILITY),
                                 today = today,
                                 targetPerWeek = summary.weeklyMobilityTarget,
                                 nextOnDate = summary.mobilityNextOnDate,
                             ),
                         trendPoints = MovementPolicies.runningTrendPoints(summary.runningSessions),
                         runningSessions = summary.runningSessions,
-                        strengthSessions = summary.strengthSessions,
-                        mobilitySessions = summary.mobilitySessions,
-                        workoutQueueItems = summary.workoutQueueItems,
-                        completedWorkoutsExpanded = local.completedWorkoutsExpanded,
+                        focuses = summary.focuses,
+                        selectedFocusIds = local.selectedFocusIds,
+                        focusNextActionsByFocusId = focusNextActions,
                         nextOnDatePickerSection = local.nextOnDatePickerSection,
                         activeEditor = local.activeEditor,
                         pendingDelete = local.pendingDelete,
@@ -104,11 +116,13 @@ class MovementViewModel(
             MovementEvent.RetryLoad -> movementRepository.retryLoad()
             MovementEvent.DismissInlineError -> ephemeralState.update { it.copy(inlineErrorMessage = null) }
             is MovementEvent.OpenRunningEditor -> openRunningEditor(event.session)
-            is MovementEvent.OpenStrengthEditor -> openStrengthEditor(event.session)
-            is MovementEvent.OpenMobilityEditor -> openMobilityEditor(event.session)
             is MovementEvent.OpenWeeklyTargetEditor -> openWeeklyTargetEditor(event.section)
-            is MovementEvent.OpenWorkoutEditor -> openWorkoutEditor(event.section, event.item)
+            is MovementEvent.OpenFocusEditor -> openFocusEditor(event.section, event.focus)
             MovementEvent.CloseEditor -> ephemeralState.update { it.copy(activeEditor = null) }
+            is MovementEvent.SelectFocus ->
+                ephemeralState.update { state ->
+                    state.copy(selectedFocusIds = state.selectedFocusIds + (event.section to event.focusId))
+                }
             is MovementEvent.UpdateRunningDate ->
                 updateEditor<ActiveMovementEditor.RunningEditor> { it.copy(date = event.date, saveError = null) }
             is MovementEvent.UpdateRunningDistance ->
@@ -126,32 +140,6 @@ class MovementViewModel(
             is MovementEvent.UpdateRunningNotes ->
                 updateEditor<ActiveMovementEditor.RunningEditor> { it.copy(notesInput = event.input, saveError = null) }
             MovementEvent.SaveRunning -> saveRunning()
-            is MovementEvent.UpdateStrengthDate ->
-                updateEditor<ActiveMovementEditor.StrengthEditor> { it.copy(date = event.date, saveError = null) }
-            is MovementEvent.UpdateStrengthRoutine ->
-                updateEditor<ActiveMovementEditor.StrengthEditor> {
-                    it.copy(routineInput = event.input, routineError = null, saveError = null)
-                }
-            is MovementEvent.UpdateStrengthNotes ->
-                updateEditor<ActiveMovementEditor.StrengthEditor> { it.copy(notesInput = event.input, saveError = null) }
-            is MovementEvent.UpdateStrengthRpe ->
-                updateEditor<ActiveMovementEditor.StrengthEditor> {
-                    it.copy(rpe = event.rpe, rpeError = null, saveError = null)
-                }
-            MovementEvent.SaveStrength -> saveStrength()
-            is MovementEvent.UpdateMobilityDate ->
-                updateEditor<ActiveMovementEditor.MobilityEditor> { it.copy(date = event.date, saveError = null) }
-            is MovementEvent.UpdateMobilityActivity ->
-                updateEditor<ActiveMovementEditor.MobilityEditor> {
-                    it.copy(activityTypeInput = event.input, activityError = null, saveError = null)
-                }
-            is MovementEvent.UpdateMobilityDuration ->
-                updateEditor<ActiveMovementEditor.MobilityEditor> {
-                    it.copy(durationInput = event.input, durationError = null, saveError = null)
-                }
-            is MovementEvent.UpdateMobilityNotes ->
-                updateEditor<ActiveMovementEditor.MobilityEditor> { it.copy(notesInput = event.input, saveError = null) }
-            MovementEvent.SaveMobility -> saveMobility()
             is MovementEvent.UpdateWeeklyTarget ->
                 updateEditor<ActiveMovementEditor.WeeklyTargetEditor> {
                     val clamped =
@@ -163,6 +151,11 @@ class MovementViewModel(
                     it.copy(target = clamped, saveError = null)
                 }
             MovementEvent.SaveWeeklyTarget -> saveWeeklyTarget()
+            is MovementEvent.UpdateFocusName ->
+                updateEditor<ActiveMovementEditor.FocusEditor> {
+                    it.copy(nameInput = event.input, nameError = null, saveError = null)
+                }
+            MovementEvent.SaveFocus -> saveFocus()
             is MovementEvent.SetNextOnTomorrow -> toggleNextOnTomorrow(event.section)
             is MovementEvent.OpenNextOnDatePicker ->
                 ephemeralState.update { it.copy(nextOnDatePickerSection = event.section) }
@@ -180,46 +173,10 @@ class MovementViewModel(
                 launchInlineAction("Failed to clear next-on date.") {
                     movementRepository.setNextOnDate(event.section, null)
                 }
-            is MovementEvent.UpdateWorkoutTitle ->
-                updateEditor<ActiveMovementEditor.WorkoutQueueEditor> {
-                    it.copy(titleInput = event.input, titleError = null, saveError = null)
-                }
-            is MovementEvent.UpdateWorkoutNotes ->
-                updateEditor<ActiveMovementEditor.WorkoutQueueEditor> {
-                    it.copy(notesInput = event.input, saveError = null)
-                }
-            MovementEvent.SaveWorkoutItem -> saveWorkoutItem()
-            is MovementEvent.MoveWorkoutUp ->
-                launchInlineAction("Failed to reorder workout queue.") {
-                    movementRepository.moveWorkoutUp(event.section, event.id)
-                }
-            is MovementEvent.MoveWorkoutDown ->
-                launchInlineAction("Failed to reorder workout queue.") {
-                    movementRepository.moveWorkoutDown(event.section, event.id)
-                }
-            is MovementEvent.CompleteAndAdvanceWorkout ->
-                launchInlineAction("Failed to complete workout.") {
-                    movementRepository.completeAndAdvanceWorkout(event.item.id, timeProvider.currentDate())
-                }
-            is MovementEvent.ReopenWorkoutItem ->
-                launchInlineAction("Failed to reopen workout.") {
-                    movementRepository.reopenWorkoutItem(event.id)
-                }
-            is MovementEvent.ToggleCompletedWorkouts ->
-                ephemeralState.update { state ->
-                    val current = state.completedWorkoutsExpanded[event.section] == true
-                    state.copy(
-                        completedWorkoutsExpanded = state.completedWorkoutsExpanded + (event.section to !current),
-                    )
-                }
             is MovementEvent.RequestDeleteRunning ->
                 ephemeralState.update { it.copy(pendingDelete = PendingMovementDelete.Running(event.session)) }
-            is MovementEvent.RequestDeleteStrength ->
-                ephemeralState.update { it.copy(pendingDelete = PendingMovementDelete.Strength(event.session)) }
-            is MovementEvent.RequestDeleteMobility ->
-                ephemeralState.update { it.copy(pendingDelete = PendingMovementDelete.Mobility(event.session)) }
-            is MovementEvent.RequestDeleteWorkoutItem ->
-                ephemeralState.update { it.copy(pendingDelete = PendingMovementDelete.WorkoutItem(event.item)) }
+            is MovementEvent.RequestDeleteFocus ->
+                ephemeralState.update { it.copy(pendingDelete = PendingMovementDelete.Focus(event.focus)) }
             MovementEvent.CancelDelete -> ephemeralState.update { it.copy(pendingDelete = null) }
             MovementEvent.ConfirmDelete -> confirmDelete()
         }
@@ -242,38 +199,6 @@ class MovementViewModel(
         }
     }
 
-    private fun openStrengthEditor(session: StrengthSession?) {
-        val today = timeProvider.currentDate()
-        ephemeralState.update {
-            it.copy(
-                activeEditor =
-                    ActiveMovementEditor.StrengthEditor(
-                        sessionId = session?.id,
-                        date = session?.date ?: today,
-                        routineInput = session?.routineLabel.orEmpty(),
-                        notesInput = session?.notes.orEmpty(),
-                        rpe = session?.rpe?.value,
-                    ),
-            )
-        }
-    }
-
-    private fun openMobilityEditor(session: MobilitySession?) {
-        val today = timeProvider.currentDate()
-        ephemeralState.update {
-            it.copy(
-                activeEditor =
-                    ActiveMovementEditor.MobilityEditor(
-                        sessionId = session?.id,
-                        date = session?.date ?: today,
-                        activityTypeInput = session?.activityType.orEmpty(),
-                        durationInput = session?.durationMinutes?.value?.toString().orEmpty(),
-                        notesInput = session?.notes.orEmpty(),
-                    ),
-            )
-        }
-    }
-
     private fun openWeeklyTargetEditor(section: MovementSection) {
         val content = uiState.value as? MovementUiState.Content
         val currentTarget =
@@ -290,19 +215,17 @@ class MovementViewModel(
         }
     }
 
-    private fun openWorkoutEditor(
+    private fun openFocusEditor(
         section: MovementSection,
-        item: MovementWorkoutItem?,
+        focus: MovementFocus?,
     ) {
         ephemeralState.update {
             it.copy(
                 activeEditor =
-                    ActiveMovementEditor.WorkoutQueueEditor(
-                        itemId = item?.id,
-                        section = section,
-                        isCompleted = item?.isCompleted == true,
-                        titleInput = item?.title.orEmpty(),
-                        notesInput = item?.notes.orEmpty(),
+                    ActiveMovementEditor.FocusEditor(
+                        focusId = focus?.id,
+                        section = focus?.section ?: section,
+                        nameInput = focus?.name.orEmpty(),
                     ),
             )
         }
@@ -383,91 +306,6 @@ class MovementViewModel(
         }
     }
 
-    private fun saveStrength() {
-        val editor = ephemeralState.value.activeEditor as? ActiveMovementEditor.StrengthEditor ?: return
-        when (
-            val result =
-                MovementPolicies.validateStrengthInput(
-                    date = editor.date,
-                    routineInput = editor.routineInput,
-                    notesInput = editor.notesInput,
-                    rpe = editor.rpe,
-                )
-        ) {
-            is StrengthValidationResult.Invalid -> {
-                ephemeralState.update {
-                    it.copy(
-                        activeEditor =
-                            editor.copy(routineError = result.routineError, rpeError = result.rpeError),
-                    )
-                }
-            }
-            is StrengthValidationResult.Valid -> {
-                launchSave(
-                    start = { it.copy(activeEditor = editor.copy(isSaving = true, saveError = null)) },
-                    action = {
-                        movementRepository.upsertStrengthSession(
-                            id = editor.sessionId,
-                            date = result.date,
-                            routineLabel = result.routineLabel,
-                            notes = result.notes,
-                            rpe = result.rpe,
-                        )
-                    },
-                    onFailure = {
-                        updateEditor<ActiveMovementEditor.StrengthEditor> {
-                            it.copy(isSaving = false, saveError = "Failed to save strength session. Try again.")
-                        }
-                    },
-                )
-            }
-        }
-    }
-
-    private fun saveMobility() {
-        val editor = ephemeralState.value.activeEditor as? ActiveMovementEditor.MobilityEditor ?: return
-        when (
-            val result =
-                MovementPolicies.validateMobilityInput(
-                    date = editor.date,
-                    activityTypeInput = editor.activityTypeInput,
-                    durationInput = editor.durationInput,
-                    notesInput = editor.notesInput,
-                )
-        ) {
-            is MobilityValidationResult.Invalid -> {
-                ephemeralState.update {
-                    it.copy(
-                        activeEditor =
-                            editor.copy(
-                                activityError = result.activityError,
-                                durationError = result.durationError,
-                            ),
-                    )
-                }
-            }
-            is MobilityValidationResult.Valid -> {
-                launchSave(
-                    start = { it.copy(activeEditor = editor.copy(isSaving = true, saveError = null)) },
-                    action = {
-                        movementRepository.upsertMobilitySession(
-                            id = editor.sessionId,
-                            date = result.date,
-                            activityType = result.activityType,
-                            durationMinutes = result.durationMinutes,
-                            notes = result.notes,
-                        )
-                    },
-                    onFailure = {
-                        updateEditor<ActiveMovementEditor.MobilityEditor> {
-                            it.copy(isSaving = false, saveError = "Failed to save mobility session. Try again.")
-                        }
-                    },
-                )
-            }
-        }
-    }
-
     private fun saveWeeklyTarget() {
         val editor = ephemeralState.value.activeEditor as? ActiveMovementEditor.WeeklyTargetEditor ?: return
         launchSave(
@@ -481,36 +319,59 @@ class MovementViewModel(
         )
     }
 
-    private fun saveWorkoutItem() {
-        val editor = ephemeralState.value.activeEditor as? ActiveMovementEditor.WorkoutQueueEditor ?: return
+    private fun saveFocus() {
+        val editor = ephemeralState.value.activeEditor as? ActiveMovementEditor.FocusEditor ?: return
+        val existingFocuses = (uiState.value as? MovementUiState.Content)?.focuses.orEmpty()
         when (
             val result =
-                MovementQueuePolicies.validateWorkoutInput(
-                    titleInput = editor.titleInput,
-                    notesInput = editor.notesInput,
+                MovementPolicies.validateFocusName(
+                    nameInput = editor.nameInput,
                     section = editor.section,
+                    existingFocuses = existingFocuses,
+                    excludingId = editor.focusId,
                 )
         ) {
-            is WorkoutQueueValidationResult.Invalid -> {
-                updateEditor<ActiveMovementEditor.WorkoutQueueEditor> { it.copy(titleError = result.titleError) }
+            is MovementFocusValidationResult.Invalid -> {
+                updateEditor<ActiveMovementEditor.FocusEditor> { it.copy(nameError = result.nameError) }
             }
-            is WorkoutQueueValidationResult.Valid -> {
-                launchSave(
-                    start = { it.copy(activeEditor = editor.copy(isSaving = true, saveError = null)) },
-                    action = {
-                        movementRepository.upsertWorkoutItem(
-                            id = editor.itemId,
-                            section = editor.section,
-                            title = result.title,
-                            notes = result.notes,
-                        )
-                    },
-                    onFailure = {
-                        updateEditor<ActiveMovementEditor.WorkoutQueueEditor> {
-                            it.copy(isSaving = false, saveError = "Failed to save workout. Try again.")
-                        }
-                    },
-                )
+            is MovementFocusValidationResult.Valid -> {
+                ephemeralState.update { it.copy(activeEditor = editor.copy(isSaving = true, saveError = null)) }
+                viewModelScope.launch {
+                    val focusId = editor.focusId
+                    if (focusId == null) {
+                        movementRepository
+                            .addFocus(editor.section, result.name)
+                            .onSuccess { insertedId ->
+                                ephemeralState.update { state ->
+                                    state.copy(
+                                        selectedFocusIds = state.selectedFocusIds + (editor.section to insertedId),
+                                        activeEditor = null,
+                                        inlineErrorMessage = null,
+                                    )
+                                }
+                            }.onFailure { throwable ->
+                                updateEditor<ActiveMovementEditor.FocusEditor> {
+                                    it.copy(
+                                        isSaving = false,
+                                        saveError = throwable.message ?: "Failed to add focus. Try again.",
+                                    )
+                                }
+                            }
+                    } else {
+                        movementRepository
+                            .renameFocus(focusId, result.name)
+                            .onSuccess {
+                                ephemeralState.update { it.copy(activeEditor = null, inlineErrorMessage = null) }
+                            }.onFailure { throwable ->
+                                updateEditor<ActiveMovementEditor.FocusEditor> {
+                                    it.copy(
+                                        isSaving = false,
+                                        saveError = throwable.message ?: "Failed to rename focus. Try again.",
+                                    )
+                                }
+                            }
+                    }
+                }
             }
         }
     }
@@ -535,13 +396,11 @@ class MovementViewModel(
             val result =
                 when (target) {
                     is PendingMovementDelete.Running -> movementRepository.deleteRunningSession(target.session.id)
-                    is PendingMovementDelete.Strength -> movementRepository.deleteStrengthSession(target.session.id)
-                    is PendingMovementDelete.Mobility -> movementRepository.deleteMobilitySession(target.session.id)
-                    is PendingMovementDelete.WorkoutItem -> movementRepository.deleteWorkoutItem(target.item.id)
+                    is PendingMovementDelete.Focus -> movementRepository.deleteFocus(target.focus.id)
                 }
             result.onFailure {
                 ephemeralState.update {
-                    it.copy(inlineErrorMessage = "Failed to delete session. Please try again.")
+                    it.copy(inlineErrorMessage = "Failed to delete item. Please try again.")
                 }
             }
         }
@@ -556,15 +415,17 @@ class MovementViewModel(
 
     class Factory(
         private val movementRepository: MovementRepository,
-        private val meRepository: MeRepository,
+        private val settingsRepository: SettingsRepository,
         private val timeProvider: TimeProvider,
+        private val nextActionsRepository: NextActionsRepository? = null,
     ) : ViewModelProvider.Factory {
         @Suppress("UNCHECKED_CAST")
         override fun <T : ViewModel> create(modelClass: Class<T>): T =
             MovementViewModel(
                 movementRepository = movementRepository,
-                meRepository = meRepository,
+                settingsRepository = settingsRepository,
                 timeProvider = timeProvider,
+                nextActionsRepository = nextActionsRepository,
             ) as T
     }
 }

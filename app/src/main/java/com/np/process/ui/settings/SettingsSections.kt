@@ -6,6 +6,7 @@ import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.heightIn
@@ -21,16 +22,67 @@ import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
+import com.np.process.domain.settings.ProfileBaseline
+import com.np.process.domain.settings.ProfilePolicies
 import com.np.process.domain.settings.ThemeMode
 import com.np.process.ui.common.ProcessChevron
 import com.np.process.ui.common.ProcessGroupedCard
 import com.np.process.ui.common.ProcessInsetDivider
 import com.np.process.ui.common.ProcessListRow
+import com.np.process.ui.common.ProcessMetricRow
 import com.np.process.ui.common.ProcessSectionHeader
+import com.np.process.ui.common.formatDisplayDate
+import com.np.process.ui.common.formatWeightKg
 import com.np.process.ui.theme.ProcessSpacing
 import com.np.process.ui.theme.ProcessTokens
+import java.time.LocalDate
 
 // State: state/settings.md#2-capabilities
+@Composable
+internal fun ProfileSection(
+    profileBaseline: ProfileBaseline,
+    today: LocalDate,
+    isBusy: Boolean,
+    onEdit: () -> Unit,
+) {
+    val ageYears = ProfilePolicies.computeAgeYears(profileBaseline.dateOfBirth, today)
+    val dobDisplay =
+        when {
+            profileBaseline.dateOfBirth == null -> "Not set"
+            ageYears != null -> "${formatDisplayDate(profileBaseline.dateOfBirth)} (Age $ageYears)"
+            else -> formatDisplayDate(profileBaseline.dateOfBirth)
+        }
+    val lifeExpectancyDisplay = profileBaseline.lifeExpectancyYears?.let { "${it.value} years" } ?: "Not set"
+    val weightDisplay = profileBaseline.weightKg?.let(::formatWeightKg) ?: "Not set"
+
+    Column(verticalArrangement = Arrangement.spacedBy(ProcessSpacing.itemGap)) {
+        ProcessSectionHeader(
+            title = "Profile",
+            actionLabel = if (!isBusy) "Edit" else null,
+            onAction = if (!isBusy) onEdit else null,
+        )
+        ProcessGroupedCard(
+            modifier =
+                Modifier
+                    .fillMaxWidth()
+                    .clickable(enabled = !isBusy, role = Role.Button, onClick = onEdit),
+            contentPadding =
+                PaddingValues(
+                    horizontal = ProcessSpacing.rowHorizontal,
+                    vertical = ProcessSpacing.rowVertical,
+                ),
+        ) {
+            Column(verticalArrangement = Arrangement.spacedBy(ProcessSpacing.sm)) {
+                ProcessMetricRow(label = "Date of Birth", value = dobDisplay)
+                ProcessInsetDivider()
+                ProcessMetricRow(label = "Life Expectancy", value = lifeExpectancyDisplay)
+                ProcessInsetDivider()
+                ProcessMetricRow(label = "Weight", value = weightDisplay)
+            }
+        }
+    }
+}
+
 @Composable
 internal fun AppearanceSection(
     themeMode: ThemeMode,

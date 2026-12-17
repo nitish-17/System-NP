@@ -1,0 +1,16 @@
+<?xml version="1.0" encoding="utf-8"?>
+<vector xmlns:android="http://schemas.android.com/apk/res/android"
+    android:width="24dp"
+    android:height="24dp"
+    android:viewportWidth="24"
+    android:viewportHeight="24">
+    <!-- Curved pizza crust -->
+    <path
+        android:fillColor="#FF000000"
+        android:pathData="M7.59,5.62 L8.64,2.39 A20.20,20.20 0 0,1 21.61,15.36 L18.38,16.41 A16.80,16.80 0 0,0 7.59,5.62 Z" />
+    <!-- Large slice body with negative-space cutouts -->
+    <path
+        android:fillColor="#FF000000"
+        android:fillType="evenOdd"
+        android:pathData="M2.40,21.60 L7.10,7.14 A15.20,15.20 0 0,1 16.86,16.90 Z M8.39,10.92 A1.45,1.45 0 1,1 8.389,10.92 Z M8.39,15.67 A1.25,1.25 0 1,1 8.389,15.67 Z M12.75,13.78 A1.35,1.35 0 1,1 12.749,13.78 Z" />
+</vector>

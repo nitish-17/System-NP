@@ -14,7 +14,7 @@ data class ScratchpadTimeParts(
     val period: String,
 )
 
-// State: state/scratchpad.md#3-capabilities
+// State: state/inbox.md#3-capabilities
 object ScratchpadPolicies {
     fun validateText(input: String): ScratchpadValidationResult {
         val trimmed = input.trim()

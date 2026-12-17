@@ -2,19 +2,12 @@ package com.np.process.domain.hobbies
 
 import com.np.process.domain.navigation.SectionId
 import java.time.DayOfWeek
-import java.time.LocalDate
 
 @JvmInline
 value class HobbyId(val value: Long)
 
 @JvmInline
-value class HobbyLessonId(val value: Long)
-
-@JvmInline
-value class HobbyPracticeId(val value: Long)
-
-@JvmInline
-value class PracticeMinutes(val value: Int)
+value class HobbyFocusId(val value: Long)
 
 // State: state/hobbies.md#2-screen-placement--structure
 data class HobbySection(
@@ -30,40 +23,31 @@ data class HobbySection(
     companion object {
         const val DEFAULT_MUSIC_NAME = "Music"
         const val DEFAULT_ART_NAME = "Art"
+        const val DEFAULT_GAME_NAME = "Game"
 
         val DEFAULT_MUSIC_DAYS: Set<DayOfWeek> =
-            setOf(DayOfWeek.MONDAY, DayOfWeek.WEDNESDAY, DayOfWeek.FRIDAY)
+            setOf(DayOfWeek.MONDAY, DayOfWeek.THURSDAY)
         val DEFAULT_ART_DAYS: Set<DayOfWeek> =
-            setOf(DayOfWeek.TUESDAY, DayOfWeek.THURSDAY, DayOfWeek.SATURDAY)
+            setOf(DayOfWeek.TUESDAY, DayOfWeek.FRIDAY)
+        val DEFAULT_GAME_DAYS: Set<DayOfWeek> =
+            setOf(DayOfWeek.WEDNESDAY, DayOfWeek.SATURDAY)
 
         fun sectionIdFor(id: HobbyId): SectionId = SectionId("hobby_${id.value}")
     }
 }
 
 // State: state/hobbies.md#3-capabilities
-data class HobbyLesson(
-    val id: HobbyLessonId,
+data class HobbyFocus(
+    val id: HobbyFocusId,
     val hobbyId: HobbyId,
-    val title: String,
-    val notes: String?,
-    val isCompleted: Boolean,
+    val name: String,
     val sortOrder: Int,
-    val completedAtEpochMillis: Long?,
     val updatedAtEpochMillis: Long,
-)
-
-data class HobbyPracticeSession(
-    val id: HobbyPracticeId,
-    val hobbyId: HobbyId,
-    val date: LocalDate,
-    val durationMinutes: PracticeMinutes?,
-    val lessonTitle: String?,
-    val notes: String?,
-    val updatedAtEpochMillis: Long,
-)
+) {
+    fun snapshotLabel(hobbyName: String): String = "$hobbyName · $name"
+}
 
 data class HobbiesSummary(
     val sections: List<HobbySection> = emptyList(),
-    val lessons: List<HobbyLesson> = emptyList(),
-    val practiceSessions: List<HobbyPracticeSession> = emptyList(),
+    val focuses: List<HobbyFocus> = emptyList(),
 )

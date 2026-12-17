@@ -4,10 +4,13 @@ import androidx.lifecycle.ViewModel
 import androidx.lifecycle.ViewModelProvider
 import androidx.lifecycle.viewModelScope
 import com.np.process.domain.TimeProvider
+import com.np.process.domain.nextactions.NextActionParentType
+import com.np.process.domain.nextactions.NextActionsRepository
 import com.np.process.domain.responsibilities.EnergyLevel
 import com.np.process.domain.responsibilities.ResponsibilitiesLoadState
 import com.np.process.domain.responsibilities.ResponsibilitiesPolicies
 import com.np.process.domain.responsibilities.ResponsibilitiesRepository
+import com.np.process.domain.responsibilities.ResponsibilityCategory
 import com.np.process.domain.responsibilities.RoutineValidationResult
 import com.np.process.domain.responsibilities.TaskValidationResult
 import com.np.process.domain.responsibilities.TimeBlock
@@ -25,6 +28,7 @@ import kotlinx.coroutines.launch
 private data class EphemeralResponsibilitiesState(
     val selectedTimeBlockFilter: TimeBlock? = null,
     val selectedEnergyFilter: EnergyLevel? = null,
+    val selectedCategoryFilter: ResponsibilityCategory? = null,
     val completedBacklogExpanded: Boolean = false,
     val activeEditor: ActiveResponsibilityEditor? = null,
     val pendingDelete: PendingResponsibilityDelete? = null,
@@ -36,20 +40,39 @@ class ResponsibilitiesViewModel(
     private val repository: ResponsibilitiesRepository,
     private val timeProvider: TimeProvider,
     stepsRepository: StepsRepository? = null,
+    nextActionsRepository: NextActionsRepository? = null,
 ) : ViewModel() {
     private val ephemeralState = MutableStateFlow(EphemeralResponsibilitiesState())
     private val taskStepCountsFlow =
         stepsRepository?.observeStepCounts(StepTargetType.RESPONSIBILITY_TASK) ?: flowOf(emptyMap())
     private val routineStepCountsFlow =
         stepsRepository?.observeStepCounts(StepTargetType.RESPONSIBILITY_ROUTINE) ?: flowOf(emptyMap())
+    private val taskNextActionStatsFlow =
+        nextActionsRepository?.observeParentStats(NextActionParentType.RESPONSIBILITY_TASK) ?: flowOf(emptyMap())
+    private val routineNextActionStatsFlow =
+        nextActionsRepository?.observeParentStats(NextActionParentType.RESPONSIBILITY_ROUTINE) ?: flowOf(emptyMap())
+
+    private val countsFlow =
+        combine(
+            taskStepCountsFlow,
+            routineStepCountsFlow,
+            taskNextActionStatsFlow,
+            routineNextActionStatsFlow,
+        ) { taskSteps, routineSteps, taskActions, routineActions ->
+            ResponsibilityCountsSnapshot(
+                taskStepCounts = taskSteps,
+                routineStepCounts = routineSteps,
+                taskNextActionStats = taskActions,
+                routineNextActionStats = routineActions,
+            )
+        }
 
     val uiState: StateFlow<ResponsibilitiesUiState> =
         combine(
             repository.responsibilitiesState,
-            taskStepCountsFlow,
-            routineStepCountsFlow,
+            countsFlow,
             ephemeralState,
-        ) { loadState, taskSteps, routineSteps, local ->
+        ) { loadState, counts, local ->
             val today = timeProvider.currentDate()
             when (loadState) {
                 ResponsibilitiesLoadState.Loading -> ResponsibilitiesUiState.Loading
@@ -60,10 +83,13 @@ class ResponsibilitiesViewModel(
                         tasks = summary.tasks,
                         routines = summary.routines,
                         routineCompletions = summary.routineCompletions,
-                        taskStepCounts = taskSteps,
-                        routineStepCounts = routineSteps,
+                        taskStepCounts = counts.taskStepCounts,
+                        routineStepCounts = counts.routineStepCounts,
+                        taskNextActionStats = counts.taskNextActionStats,
+                        routineNextActionStats = counts.routineNextActionStats,
                         selectedTimeBlockFilter = local.selectedTimeBlockFilter,
                         selectedEnergyFilter = local.selectedEnergyFilter,
+                        selectedCategoryFilter = local.selectedCategoryFilter,
                         completedBacklogExpanded = local.completedBacklogExpanded,
                         activeEditor = local.activeEditor,
                         pendingDelete = local.pendingDelete,
@@ -86,6 +112,16 @@ class ResponsibilitiesViewModel(
                 ephemeralState.update { it.copy(selectedTimeBlockFilter = event.timeBlock) }
             is ResponsibilitiesEvent.SelectEnergyFilter ->
                 ephemeralState.update { it.copy(selectedEnergyFilter = event.energyLevel) }
+            is ResponsibilitiesEvent.SelectCategoryFilter ->
+                ephemeralState.update { it.copy(selectedCategoryFilter = event.category) }
+            ResponsibilitiesEvent.ClearFilters ->
+                ephemeralState.update {
+                    it.copy(
+                        selectedTimeBlockFilter = null,
+                        selectedEnergyFilter = null,
+                        selectedCategoryFilter = null,
+                    )
+                }
             ResponsibilitiesEvent.ToggleCompletedBacklogExpanded ->
                 ephemeralState.update { it.copy(completedBacklogExpanded = !it.completedBacklogExpanded) }
             is ResponsibilitiesEvent.OpenTaskEditor ->
@@ -248,10 +284,18 @@ class ResponsibilitiesViewModel(
         }
     }
 
+    private data class ResponsibilityCountsSnapshot(
+        val taskStepCounts: Map<Long, Int>,
+        val routineStepCounts: Map<Long, Int>,
+        val taskNextActionStats: Map<Long, com.np.process.domain.nextactions.NextActionParentStats>,
+        val routineNextActionStats: Map<Long, com.np.process.domain.nextactions.NextActionParentStats>,
+    )
+
     class Factory(
         private val repository: ResponsibilitiesRepository,
         private val timeProvider: TimeProvider,
         private val stepsRepository: StepsRepository,
+        private val nextActionsRepository: NextActionsRepository,
     ) : ViewModelProvider.Factory {
         @Suppress("UNCHECKED_CAST")
         override fun <T : ViewModel> create(modelClass: Class<T>): T =
@@ -259,6 +303,7 @@ class ResponsibilitiesViewModel(
                 repository = repository,
                 timeProvider = timeProvider,
                 stepsRepository = stepsRepository,
+                nextActionsRepository = nextActionsRepository,
             ) as T
     }
 }

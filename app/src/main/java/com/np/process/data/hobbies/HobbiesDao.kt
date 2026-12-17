@@ -30,57 +30,24 @@ interface HobbiesDao {
     @Query("DELETE FROM hobby_sections WHERE id = :id")
     suspend fun deleteSectionById(id: Long): Int
 
-    @Query("SELECT * FROM hobby_lessons ORDER BY sortOrder ASC, id ASC")
-    fun observeLessons(): Flow<List<HobbyLessonEntity>>
+    @Query("SELECT * FROM hobby_focuses ORDER BY hobbyId ASC, sortOrder ASC, id ASC")
+    fun observeFocuses(): Flow<List<HobbyFocusEntity>>
 
-    @Query("SELECT * FROM hobby_lessons WHERE isCompleted = 0 ORDER BY sortOrder ASC, id ASC")
-    fun observePendingLessons(): Flow<List<HobbyLessonEntity>>
+    @Query("SELECT * FROM hobby_focuses WHERE id = :id LIMIT 1")
+    suspend fun getFocusById(id: Long): HobbyFocusEntity?
 
-    @Query("SELECT * FROM hobby_lessons WHERE id = :id LIMIT 1")
-    suspend fun getLessonById(id: Long): HobbyLessonEntity?
+    @Query("SELECT * FROM hobby_focuses WHERE hobbyId = :hobbyId ORDER BY sortOrder ASC, id ASC")
+    suspend fun getFocusesForHobbyOnce(hobbyId: Long): List<HobbyFocusEntity>
 
-    @Query("SELECT * FROM hobby_lessons WHERE hobbyId = :hobbyId AND isCompleted = 0 ORDER BY sortOrder ASC, id ASC")
-    suspend fun getPendingLessonsOnce(hobbyId: Long): List<HobbyLessonEntity>
-
-    @Query("SELECT MAX(sortOrder) FROM hobby_lessons WHERE hobbyId = :hobbyId AND isCompleted = 0")
-    suspend fun getMaxPendingSortOrder(hobbyId: Long): Int?
+    @Query("SELECT MAX(sortOrder) FROM hobby_focuses WHERE hobbyId = :hobbyId")
+    suspend fun getMaxFocusSortOrder(hobbyId: Long): Int?
 
     @Upsert
-    suspend fun upsertLesson(entity: HobbyLessonEntity)
+    suspend fun upsertFocus(entity: HobbyFocusEntity): Long
 
-    @Upsert
-    suspend fun upsertLessons(entities: List<HobbyLessonEntity>)
+    @Query("DELETE FROM hobby_focuses WHERE id = :id")
+    suspend fun deleteFocusById(id: Long): Int
 
-    @Query("DELETE FROM hobby_lessons WHERE id = :id")
-    suspend fun deleteLessonById(id: Long): Int
-
-    @Query("DELETE FROM hobby_lessons WHERE hobbyId = :hobbyId")
-    suspend fun deleteLessonsForHobby(hobbyId: Long): Int
-
-    @Query("SELECT * FROM hobby_practice_sessions ORDER BY dateEpochDay DESC, updatedAtEpochMillis DESC, id DESC")
-    fun observePracticeSessions(): Flow<List<HobbyPracticeEntity>>
-
-    @Query("SELECT * FROM hobby_practice_sessions WHERE dateEpochDay = :dateEpochDay")
-    fun observePracticesForDate(dateEpochDay: Long): Flow<List<HobbyPracticeEntity>>
-
-    @Query("SELECT * FROM hobby_practice_sessions WHERE dateEpochDay BETWEEN :startEpochDay AND :endEpochDay")
-    fun observePracticesInRange(
-        startEpochDay: Long,
-        endEpochDay: Long,
-    ): Flow<List<HobbyPracticeEntity>>
-
-    @Query("SELECT EXISTS(SELECT 1 FROM hobby_practice_sessions WHERE dateEpochDay < :beforeEpochDay)")
-    fun observeHasPracticesBefore(beforeEpochDay: Long): Flow<Boolean>
-
-    @Query("SELECT COUNT(*) FROM hobby_practice_sessions WHERE hobbyId = :hobbyId")
-    suspend fun countPracticesForHobby(hobbyId: Long): Int
-
-    @Upsert
-    suspend fun upsertPracticeSession(entity: HobbyPracticeEntity)
-
-    @Query("DELETE FROM hobby_practice_sessions WHERE id = :id")
-    suspend fun deletePracticeSessionById(id: Long): Int
-
-    @Query("DELETE FROM hobby_practice_sessions WHERE hobbyId = :hobbyId")
-    suspend fun deletePracticesForHobby(hobbyId: Long): Int
+    @Query("DELETE FROM hobby_focuses WHERE hobbyId = :hobbyId")
+    suspend fun deleteFocusesForHobby(hobbyId: Long): Int
 }

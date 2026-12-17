@@ -11,9 +11,9 @@ import com.np.process.ui.finances.FinancesViewModel
 import com.np.process.ui.food.FoodViewModel
 import com.np.process.ui.growth.GrowthViewModel
 import com.np.process.ui.hobbies.HobbiesViewModel
-import com.np.process.ui.me.MeViewModel
 import com.np.process.ui.mind.MindViewModel
 import com.np.process.ui.movement.MovementViewModel
+import com.np.process.ui.nextactions.NextActionsViewModel
 import com.np.process.ui.people.PeopleViewModel
 import com.np.process.ui.responsibilities.ResponsibilitiesViewModel
 import com.np.process.ui.scratchpad.ScratchpadViewModel
@@ -23,7 +23,7 @@ import com.np.process.ui.steps.StepsOverlayViewModel
 @Immutable
 class FeatureViewModels(
     val dashboard: DashboardViewModel,
-    val me: MeViewModel,
+    val nextActions: NextActionsViewModel,
     val food: FoodViewModel,
     val movement: MovementViewModel,
     val mind: MindViewModel,

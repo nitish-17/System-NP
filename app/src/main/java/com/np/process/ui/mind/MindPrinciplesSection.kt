@@ -46,6 +46,8 @@ internal fun LazyListScope.principlesSectionItems(
         key = "principles_header",
         title = "Personal Principles",
         count = state.personalPrinciples.size.takeIf { it > 0 },
+        actionLabel = "+ Add",
+        onAction = { onEvent(MindEvent.OpenPrincipleEditor()) },
     )
 
     if (state.personalPrinciples.isEmpty()) {

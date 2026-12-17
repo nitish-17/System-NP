@@ -8,18 +8,24 @@ import androidx.room.withTransaction
 import com.np.process.data.ProcessPreferenceKeys
 import com.np.process.data.db.ProcessDatabase
 import com.np.process.data.hobbies.HobbySectionEntity
-import com.np.process.data.hobbies.formatScheduleDaysCsv
+import com.np.process.data.formatScheduleDaysCsv
+import com.np.process.data.settings.DataStoreSettingsRepository
 import com.np.process.data.xp.XpProfileEntity
 import com.np.process.domain.TimeProvider
 import com.np.process.domain.backup.AppBackupPayload
 import com.np.process.domain.backup.BackupJsonCodec
 import com.np.process.domain.backup.BackupPolicies
 import com.np.process.domain.backup.BackupPreferences
+import com.np.process.domain.backup.BackupProfileBaseline
 import com.np.process.domain.backup.BackupRepository
 import com.np.process.domain.backup.BackupSummary
 import com.np.process.domain.hobbies.HobbySection
 import com.np.process.domain.navigation.NavigationShellPolicy
 import com.np.process.domain.navigation.ScreenId
+import com.np.process.domain.settings.LifeExpectancyYears
+import com.np.process.domain.settings.ProfileBaseline
+import com.np.process.domain.settings.WeightKg
+import java.time.LocalDate
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.flow.first
 import java.time.Clock
@@ -37,6 +43,17 @@ class RoomBackupRepository(
         try {
             val prefs = dataStore.data.first()
             val backupPrefs = readBackupPreferences(prefs)
+            val profile = DataStoreSettingsRepository.readProfileBaseline(prefs)
+            val backupProfile =
+                if (profile.isEmpty) {
+                    null
+                } else {
+                    BackupProfileBaseline(
+                        dateOfBirthEpochDay = profile.dateOfBirth?.toEpochDay(),
+                        lifeExpectancyYears = profile.lifeExpectancyYears?.value,
+                        weightKg = profile.weightKg?.value,
+                    )
+                }
             val payload =
                 database.withTransaction {
                     AppBackupPayload(
@@ -45,20 +62,15 @@ class RoomBackupRepository(
                         exportedAtEpochMillis = timeProvider.currentInstant().toEpochMilli(),
                         totalXp = backupDao.getXpProfile()?.totalXp,
                         preferences = backupPrefs,
-                        profileBaseline = backupDao.getProfileBaseline()?.toBackup(),
-                        weightSnapshots = backupDao.getAllWeightSnapshots().map { it.toBackup() },
-                        eyesightSnapshots = backupDao.getAllEyesightSnapshots().map { it.toBackup() },
+                        profileBaseline = backupProfile,
                         mealEntries = backupDao.getAllMealEntries().map { it.toBackup() },
                         runningSessions = backupDao.getAllRunningSessions().map { it.toBackup() },
-                        strengthSessions = backupDao.getAllStrengthSessions().map { it.toBackup() },
-                        mobilitySessions = backupDao.getAllMobilitySessions().map { it.toBackup() },
-                        movementWorkoutItems = backupDao.getAllMovementWorkoutItems().map { it.toBackup() },
+                        movementFocuses = backupDao.getAllMovementFocuses().map { it.toBackup() },
                         journalEntries = backupDao.getAllJournalEntries().map { it.toBackup() },
                         personalPrinciples = backupDao.getAllPersonalPrinciples().map { it.toBackup() },
                         writingPieces = backupDao.getAllWritingPieces().map { it.toBackup() },
                         hobbySections = backupDao.getAllHobbySections().map { it.toBackup() },
-                        hobbyLessons = backupDao.getAllHobbyLessons().map { it.toBackup() },
-                        hobbyPractices = backupDao.getAllHobbyPractices().map { it.toBackup() },
+                        hobbyFocuses = backupDao.getAllHobbyFocuses().map { it.toBackup() },
                         tasks = backupDao.getAllTasks().map { it.toBackup() },
                         routines = backupDao.getAllRoutines().map { it.toBackup() },
                         routineCompletions = backupDao.getAllRoutineCompletions().map { it.toBackup() },
@@ -66,16 +78,15 @@ class RoomBackupRepository(
                         balanceSnapshots = backupDao.getAllBalanceSnapshots().map { it.toBackup() },
                         recurringBills = backupDao.getAllRecurringBills().map { it.toBackup() },
                         billPayments = backupDao.getAllBillPayments().map { it.toBackup() },
-                        learningTopics = backupDao.getAllLearningTopics().map { it.toBackup() },
-                        studySessions = backupDao.getAllStudySessions().map { it.toBackup() },
-                        ventures = backupDao.getAllVentures().map { it.toBackup() },
-                        ventureUpdates = backupDao.getAllVentureUpdates().map { it.toBackup() },
-                        certTalks = backupDao.getAllCertTalks().map { it.toBackup() },
+                        adventureSections = backupDao.getAllAdventureSections().map { it.toBackup() },
+                        adventureFocuses = backupDao.getAllAdventureFocuses().map { it.toBackup() },
                         people = backupDao.getAllPeople().map { it.toBackup() },
                         catchUpLogs = backupDao.getAllCatchUpLogs().map { it.toBackup() },
                         occasions = backupDao.getAllOccasions().map { it.toBackup() },
                         scratchpadEntries = backupDao.getAllScratchpadEntries().map { it.toBackup() },
                         itemSteps = backupDao.getAllItemSteps().map { it.toBackup() },
+                        nextActions = backupDao.getAllNextActions().map { it.toBackup() },
+                        nextActionTimeLogs = backupDao.getAllNextActionTimeLogs().map { it.toBackup() },
                     )
                 }
             Result.success(BackupJsonCodec.encode(payload))
@@ -92,25 +103,14 @@ class RoomBackupRepository(
                 payload.totalXp?.let { xp ->
                     backupDao.insertXpProfile(XpProfileEntity(totalXp = xp.coerceAtLeast(0L)))
                 }
-                payload.profileBaseline?.let { backupDao.insertProfileBaseline(it.toEntity()) }
-                backupDao.insertWeightSnapshots(payload.weightSnapshots.map { it.toEntity() })
-                backupDao.insertEyesightSnapshots(payload.eyesightSnapshots.map { it.toEntity() })
                 backupDao.insertMealEntries(payload.mealEntries.map { it.toEntity() })
                 backupDao.insertRunningSessions(payload.runningSessions.map { it.toEntity() })
-                backupDao.insertStrengthSessions(payload.strengthSessions.map { it.toEntity() })
-                backupDao.insertMobilitySessions(payload.mobilitySessions.map { it.toEntity() })
-                backupDao.insertMovementWorkoutItems(payload.movementWorkoutItems.map { it.toEntity() })
+                backupDao.insertMovementFocuses(payload.movementFocuses.map { it.toEntity() })
                 backupDao.insertJournalEntries(payload.journalEntries.map { it.toEntity() })
                 backupDao.insertPersonalPrinciples(payload.personalPrinciples.map { it.toEntity() })
                 backupDao.insertWritingPieces(payload.writingPieces.map { it.toEntity() })
-                val (sectionEntities, legacyIdResolver) = resolveImportedHobbies(payload)
-                backupDao.insertHobbySections(sectionEntities)
-                backupDao.insertHobbyLessons(
-                    payload.hobbyLessons.map { it.toEntity(it.hobbyId ?: legacyIdResolver(it.hobbyName)) },
-                )
-                backupDao.insertHobbyPractices(
-                    payload.hobbyPractices.map { it.toEntity(it.hobbyId ?: legacyIdResolver(it.hobbyName)) },
-                )
+                backupDao.insertHobbySections(resolveImportedHobbies(payload))
+                backupDao.insertHobbyFocuses(payload.hobbyFocuses.map { it.toEntity() })
                 backupDao.insertTasks(payload.tasks.map { it.toEntity() })
                 backupDao.insertRoutines(payload.routines.map { it.toEntity() })
                 backupDao.insertRoutineCompletions(payload.routineCompletions.map { it.toEntity() })
@@ -118,20 +118,35 @@ class RoomBackupRepository(
                 backupDao.insertBalanceSnapshots(payload.balanceSnapshots.map { it.toEntity() })
                 backupDao.insertRecurringBills(payload.recurringBills.map { it.toEntity() })
                 backupDao.insertBillPayments(payload.billPayments.map { it.toEntity() })
-                backupDao.insertLearningTopics(payload.learningTopics.map { it.toEntity() })
-                backupDao.insertStudySessions(payload.studySessions.map { it.toEntity() })
-                backupDao.insertVentures(payload.ventures.map { it.toEntity() })
-                backupDao.insertVentureUpdates(payload.ventureUpdates.map { it.toEntity() })
-                backupDao.insertCertTalks(payload.certTalks.map { it.toEntity() })
+                backupDao.insertAdventureSections(payload.adventureSections.map { it.toEntity() })
+                backupDao.insertAdventureFocuses(payload.adventureFocuses.map { it.toEntity() })
                 backupDao.insertPeople(payload.people.map { it.toEntity() })
                 backupDao.insertCatchUpLogs(payload.catchUpLogs.map { it.toEntity() })
                 backupDao.insertOccasions(payload.occasions.map { it.toEntity() })
                 backupDao.insertScratchpadEntries(payload.scratchpadEntries.map { it.toEntity() })
                 backupDao.insertItemSteps(payload.itemSteps.map { it.toEntity() })
+                backupDao.insertNextActions(payload.nextActions.map { it.toEntity() })
+                backupDao.insertNextActionTimeLogs(payload.nextActionTimeLogs.map { it.toEntity() })
             }
             dataStore.edit { mutablePrefs ->
                 mutablePrefs.clear()
                 writeBackupPreferences(mutablePrefs, payload.preferences)
+                payload.profileBaseline?.let { importedProfile ->
+                    DataStoreSettingsRepository.writeProfileBaseline(
+                        mutablePrefs,
+                        ProfileBaseline(
+                            dateOfBirth = importedProfile.dateOfBirthEpochDay?.let(LocalDate::ofEpochDay),
+                            lifeExpectancyYears =
+                                importedProfile.lifeExpectancyYears
+                                    ?.takeIf { it > 0 }
+                                    ?.let(::LifeExpectancyYears),
+                            weightKg =
+                                importedProfile.weightKg
+                                    ?.takeIf { it.isFinite() && it > 0.0 }
+                                    ?.let(::WeightKg),
+                        ),
+                    )
+                }
             }
             Result.success(BackupPolicies.buildSummary(payload))
         } catch (cancellation: CancellationException) {
@@ -157,35 +172,28 @@ class RoomBackupRepository(
         backupDao.deleteRoutineCompletions()
         backupDao.deleteBalanceSnapshots()
         backupDao.deleteBillPayments()
-        backupDao.deleteVentureUpdates()
         backupDao.deleteCatchUpLogs()
         backupDao.deleteXpProfile()
-        backupDao.deleteProfileBaseline()
-        backupDao.deleteWeightSnapshots()
-        backupDao.deleteEyesightSnapshots()
         backupDao.deleteMealEntries()
         backupDao.deleteRunningSessions()
-        backupDao.deleteStrengthSessions()
-        backupDao.deleteMobilitySessions()
-        backupDao.deleteMovementWorkoutItems()
+        backupDao.deleteMovementFocuses()
         backupDao.deleteJournalEntries()
         backupDao.deletePersonalPrinciples()
         backupDao.deleteWritingPieces()
-        backupDao.deleteHobbyLessons()
-        backupDao.deleteHobbyPractices()
+        backupDao.deleteHobbyFocuses()
         backupDao.deleteHobbySections()
         backupDao.deleteTasks()
         backupDao.deleteRoutines()
         backupDao.deleteFinancialAccounts()
         backupDao.deleteRecurringBills()
-        backupDao.deleteLearningTopics()
-        backupDao.deleteStudySessions()
-        backupDao.deleteVentures()
-        backupDao.deleteCertTalks()
+        backupDao.deleteAdventureFocuses()
+        backupDao.deleteAdventureSections()
         backupDao.deletePeople()
         backupDao.deleteOccasions()
         backupDao.deleteScratchpadEntries()
         backupDao.deleteItemSteps()
+        backupDao.deleteNextActionTimeLogs()
+        backupDao.deleteNextActions()
     }
 
     private fun readBackupPreferences(prefs: Preferences): BackupPreferences {
@@ -198,6 +206,7 @@ class RoomBackupRepository(
             themeMode = prefs[ProcessPreferenceKeys.THEME_MODE],
             pinnedScreenIds = pinnedList,
             dashboardPromoted = prefs[ProcessPreferenceKeys.DASHBOARD_PROMOTED],
+            nextActionsPromoted = prefs[ProcessPreferenceKeys.NEXT_ACTIONS_PROMOTED],
             scratchpadPromoted = prefs[ProcessPreferenceKeys.SCRATCHPAD_PROMOTED],
             weeklyRunTarget = prefs[ProcessPreferenceKeys.MOVEMENT_WEEKLY_RUN_TARGET],
             weeklyStrengthTarget = prefs[ProcessPreferenceKeys.MOVEMENT_WEEKLY_STRENGTH_TARGET],
@@ -225,6 +234,7 @@ class RoomBackupRepository(
                 normalized.joinToString(ProcessPreferenceKeys.NAV_ID_DELIMITER) { it.value }
         }
         backup.dashboardPromoted?.let { prefs[ProcessPreferenceKeys.DASHBOARD_PROMOTED] = it }
+        backup.nextActionsPromoted?.let { prefs[ProcessPreferenceKeys.NEXT_ACTIONS_PROMOTED] = it }
         backup.scratchpadPromoted?.let { prefs[ProcessPreferenceKeys.SCRATCHPAD_PROMOTED] = it }
         backup.weeklyRunTarget?.let { prefs[ProcessPreferenceKeys.MOVEMENT_WEEKLY_RUN_TARGET] = it }
         backup.weeklyStrengthTarget?.let { prefs[ProcessPreferenceKeys.MOVEMENT_WEEKLY_STRENGTH_TARGET] = it }
@@ -240,28 +250,16 @@ class RoomBackupRepository(
         backup.financesFiTarget?.takeIf { it > 0.0 }?.let { prefs[ProcessPreferenceKeys.FINANCES_FI_TARGET] = it }
     }
 
-    private fun resolveImportedHobbies(
-        payload: AppBackupPayload,
-    ): Pair<List<HobbySectionEntity>, (String) -> Long> {
+    private fun resolveImportedHobbies(payload: AppBackupPayload): List<HobbySectionEntity> {
         if (payload.hobbySections.isNotEmpty() || payload.preferences.hobbiesSeeded == true) {
-            val sections = payload.hobbySections.map { it.toEntity() }
-            val defaultId = sections.firstOrNull()?.id ?: 1L
-            val resolver: (String) -> Long = { legacyName ->
-                when (legacyName.uppercase()) {
-                    "ART" -> sections.firstOrNull { it.name.equals(HobbySection.DEFAULT_ART_NAME, ignoreCase = true) }?.id ?: defaultId
-                    else -> sections.firstOrNull { it.name.equals(HobbySection.DEFAULT_MUSIC_NAME, ignoreCase = true) }?.id ?: defaultId
-                }
-            }
-            return sections to resolver
+            return payload.hobbySections.map { it.toEntity() }
         }
         val now = timeProvider.currentInstant().toEpochMilli()
         val musicDays = payload.preferences.musicScheduleDays ?: formatScheduleDaysCsv(HobbySection.DEFAULT_MUSIC_DAYS)
         val artDays = payload.preferences.artScheduleDays ?: formatScheduleDaysCsv(HobbySection.DEFAULT_ART_DAYS)
-        val seeded =
-            listOf(
-                HobbySectionEntity(id = 1L, name = HobbySection.DEFAULT_MUSIC_NAME, scheduleDaysCsv = musicDays, sortOrder = 0, updatedAtEpochMillis = now),
-                HobbySectionEntity(id = 2L, name = HobbySection.DEFAULT_ART_NAME, scheduleDaysCsv = artDays, sortOrder = 1, updatedAtEpochMillis = now),
-            )
-        return seeded to { legacyName -> if (legacyName.equals("ART", ignoreCase = true)) 2L else 1L }
+        return listOf(
+            HobbySectionEntity(id = 1L, name = HobbySection.DEFAULT_MUSIC_NAME, scheduleDaysCsv = musicDays, sortOrder = 0, updatedAtEpochMillis = now),
+            HobbySectionEntity(id = 2L, name = HobbySection.DEFAULT_ART_NAME, scheduleDaysCsv = artDays, sortOrder = 1, updatedAtEpochMillis = now),
+        )
     }
 }

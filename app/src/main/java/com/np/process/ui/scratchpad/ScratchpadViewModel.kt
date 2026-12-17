@@ -4,9 +4,9 @@ import androidx.lifecycle.ViewModel
 import androidx.lifecycle.ViewModelProvider
 import androidx.lifecycle.viewModelScope
 import com.np.process.domain.TimeProvider
-import com.np.process.domain.responsibilities.ResponsibilitiesPolicies
+import com.np.process.domain.nextactions.NextActionParentType
+import com.np.process.domain.nextactions.NextActionsRepository
 import com.np.process.domain.responsibilities.ResponsibilitiesRepository
-import com.np.process.domain.responsibilities.TaskValidationResult
 import com.np.process.domain.scratchpad.ScratchpadEntryId
 import com.np.process.domain.scratchpad.ScratchpadLoadState
 import com.np.process.domain.scratchpad.ScratchpadPolicies
@@ -15,9 +15,11 @@ import com.np.process.domain.scratchpad.ScratchpadValidationResult
 import com.np.process.domain.steps.StepTarget
 import com.np.process.domain.steps.StepTargetType
 import com.np.process.domain.steps.StepsRepository
+import com.np.process.ui.responsibilities.PromotionValidationOutcome
 import com.np.process.ui.responsibilities.TaskPromotionDialogState
-import com.np.process.ui.responsibilities.buildPromotionTaskForm
-import com.np.process.ui.responsibilities.submitPromotedTask
+import com.np.process.ui.responsibilities.buildPromotionForm
+import com.np.process.ui.responsibilities.preparePromotionSubmission
+import com.np.process.ui.responsibilities.withSaveFailure
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.SharingStarted
 import kotlinx.coroutines.flow.StateFlow
@@ -37,24 +39,28 @@ private data class ScratchpadEphemeralState(
     val clearDialog: ClearConfirmationState? = null,
 )
 
-// State: state/scratchpad.md#3-capabilities
+// State: state/inbox.md#3-capabilities
 class ScratchpadViewModel(
     private val repository: ScratchpadRepository,
     stepsRepository: StepsRepository? = null,
     private val responsibilitiesRepository: ResponsibilitiesRepository? = null,
     private val timeProvider: TimeProvider = TimeProvider(Clock.systemDefaultZone()),
+    nextActionsRepository: NextActionsRepository? = null,
 ) : ViewModel() {
     private val ephemeralState = MutableStateFlow(ScratchpadEphemeralState())
     private val stepCountsFlow =
         stepsRepository?.observeStepCounts(StepTargetType.SCRATCHPAD_ENTRY) ?: flowOf(emptyMap())
+    private val nextActionStatsFlow =
+        nextActionsRepository?.observeParentStats(NextActionParentType.SCRATCHPAD_ENTRY) ?: flowOf(emptyMap())
     private val latestStepCounts = MutableStateFlow<Map<Long, Int>>(emptyMap())
 
     val uiState: StateFlow<ScratchpadUiState> =
         combine(
             repository.entriesState,
             stepCountsFlow,
+            nextActionStatsFlow,
             ephemeralState,
-        ) { loadState, stepCounts, ephemeral ->
+        ) { loadState, stepCounts, nextActionStats, ephemeral ->
             latestStepCounts.value = stepCounts
             when (loadState) {
                 ScratchpadLoadState.Loading -> ScratchpadUiState.Loading
@@ -63,6 +69,7 @@ class ScratchpadViewModel(
                     ScratchpadUiState.Content(
                         entries = loadState.entries,
                         stepCountsByEntryId = stepCounts,
+                        nextActionStatsByEntryId = nextActionStats,
                         inputText = ephemeral.inputText,
                         isInserting = ephemeral.isInserting,
                         inlineErrorMessage = ephemeral.inlineErrorMessage,
@@ -124,19 +131,23 @@ class ScratchpadViewModel(
             ScratchpadEvent.OpenLogDestinationPicker -> openLogDestinationPicker()
             is ScratchpadEvent.SelectLogDestination -> {
                 val picker = ephemeralState.value.promotionDialog as? TaskPromotionDialogState.DestinationPicker ?: return
-                val form = buildPromotionTaskForm(picker, event.destination, timeProvider)
+                val form = buildPromotionForm(picker, event.destination, timeProvider)
                 ephemeralState.update { it.copy(promotionDialog = form) }
             }
-            is ScratchpadEvent.UpdatePromotionForm ->
+            is ScratchpadEvent.UpdatePromotionTaskForm ->
                 ephemeralState.update { state ->
                     val current = state.promotionDialog as? TaskPromotionDialogState.TaskForm ?: return@update state
                     state.copy(promotionDialog = event.transform(current))
                 }
-            ScratchpadEvent.SavePromotionTask -> savePromotionTask()
+            is ScratchpadEvent.UpdatePromotionRoutineForm ->
+                ephemeralState.update { state ->
+                    val current = state.promotionDialog as? TaskPromotionDialogState.RoutineForm ?: return@update state
+                    state.copy(promotionDialog = event.transform(current))
+                }
+            ScratchpadEvent.SavePromotion -> savePromotion()
             ScratchpadEvent.ClosePromotionDialog ->
                 ephemeralState.update { state ->
-                    val form = state.promotionDialog as? TaskPromotionDialogState.TaskForm
-                    if (form != null && form.isSaving) state else state.copy(promotionDialog = null)
+                    if (state.promotionDialog?.isPromotionSaving == true) state else state.copy(promotionDialog = null)
                 }
             ScratchpadEvent.OpenClearDialog ->
                 ephemeralState.update {
@@ -164,15 +175,16 @@ class ScratchpadViewModel(
 
     private fun openLogDestinationPicker() {
         val editor = ephemeralState.value.editingEntry ?: return
-        if (editor.isSaving) return
+        if (editor.isSaving || editor.textInput.isBlank()) return
         val stepCount = latestStepCounts.value[editor.entryId.value] ?: 0
         ephemeralState.update {
             it.copy(
                 editingEntry = null,
                 promotionDialog =
                     TaskPromotionDialogState.DestinationPicker(
+                        sourceId = editor.entryId.value,
                         text = editor.textInput,
-                        createdAtEpochMillis = editor.createdAtEpochMillis,
+                        isScratchpadSource = true,
                         copyStepsFrom = StepTarget(StepTargetType.SCRATCHPAD_ENTRY, editor.entryId.value),
                         stepCount = stepCount,
                     ),
@@ -180,40 +192,38 @@ class ScratchpadViewModel(
         }
     }
 
-    private fun savePromotionTask() {
+    private fun savePromotion() {
         val repo = responsibilitiesRepository ?: return
-        val form = ephemeralState.value.promotionDialog as? TaskPromotionDialogState.TaskForm ?: return
-        if (form.isSaving) return
-        val validation =
-            ResponsibilitiesPolicies.validateTaskInput(
-                titleInput = form.titleInput,
-                dueDate = form.date,
-                category = form.category,
-                timeBlock = form.timeBlock,
-                energyLevel = form.energyLevel,
-                notesInput = form.notesInput,
-            )
-        if (validation is TaskValidationResult.Invalid) {
-            ephemeralState.update {
-                it.copy(promotionDialog = form.copy(titleError = validation.titleError))
-            }
-            return
-        }
-        ephemeralState.update { it.copy(promotionDialog = form.copy(isSaving = true, saveError = null)) }
-        viewModelScope.launch {
-            val result = submitPromotedTask(repo, timeProvider, form)
-            ephemeralState.update { state ->
-                if (result.isSuccess) {
-                    state.copy(promotionDialog = null)
-                } else {
-                    val current = state.promotionDialog as? TaskPromotionDialogState.TaskForm
-                    state.copy(
-                        promotionDialog =
-                            current?.copy(
-                                isSaving = false,
-                                saveError = result.exceptionOrNull()?.message ?: "Failed to log task. Try again.",
-                            ),
-                    )
+        val dialog = ephemeralState.value.promotionDialog ?: return
+        if (dialog.isPromotionSaving) return
+        when (val outcome = preparePromotionSubmission(repo, dialog)) {
+            null -> return
+            is PromotionValidationOutcome.Invalid ->
+                ephemeralState.update { it.copy(promotionDialog = outcome.updatedDialog) }
+            is PromotionValidationOutcome.Ready -> {
+                ephemeralState.update { it.copy(promotionDialog = outcome.savingDialog) }
+                viewModelScope.launch {
+                    val result = outcome.submit()
+                    if (result.isSuccess) {
+                        val deleteResult = repository.deleteEntry(ScratchpadEntryId(dialog.sourceId))
+                        ephemeralState.update { state ->
+                            if (deleteResult.isSuccess) {
+                                state.copy(promotionDialog = null)
+                            } else {
+                                state.copy(
+                                    promotionDialog = null,
+                                    inlineErrorMessage =
+                                        deleteResult.exceptionOrNull()?.message
+                                            ?: "Moved to Responsibilities, but could not remove original entry.",
+                                )
+                            }
+                        }
+                    } else {
+                        val message = result.exceptionOrNull()?.message ?: "Failed to move to Responsibilities. Try again."
+                        ephemeralState.update { state ->
+                            state.copy(promotionDialog = state.promotionDialog?.withSaveFailure(message))
+                        }
+                    }
                 }
             }
         }
@@ -326,6 +336,7 @@ class ScratchpadViewModel(
         private val stepsRepository: StepsRepository,
         private val responsibilitiesRepository: ResponsibilitiesRepository,
         private val timeProvider: TimeProvider,
+        private val nextActionsRepository: NextActionsRepository,
     ) : ViewModelProvider.Factory {
         @Suppress("UNCHECKED_CAST")
         override fun <T : ViewModel> create(modelClass: Class<T>): T =
@@ -334,6 +345,7 @@ class ScratchpadViewModel(
                 stepsRepository = stepsRepository,
                 responsibilitiesRepository = responsibilitiesRepository,
                 timeProvider = timeProvider,
+                nextActionsRepository = nextActionsRepository,
             ) as T
     }
 }

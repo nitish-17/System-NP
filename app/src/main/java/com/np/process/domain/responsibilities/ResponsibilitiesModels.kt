@@ -30,15 +30,24 @@ enum class ResponsibilityCategory(
     val routineSupported: Boolean,
 ) {
     WORK(title = "Work", taskSupported = true, routineSupported = true),
-    HOME(title = "Home", taskSupported = true, routineSupported = true),
+    PERSONAL(title = "Personal", taskSupported = true, routineSupported = true),
     ERRANDS(title = "Errands", taskSupported = true, routineSupported = true),
-    RECOVERY(title = "Recovery", taskSupported = false, routineSupported = true),
-    OTHER(title = "Other", taskSupported = true, routineSupported = false),
+    OTHER(title = "Other", taskSupported = true, routineSupported = true),
     ;
 
     companion object {
         val taskCategories: List<ResponsibilityCategory> = entries.filter { it.taskSupported }
         val routineCategories: List<ResponsibilityCategory> = entries.filter { it.routineSupported }
+
+        fun fromPersistedName(
+            rawName: String,
+            fallback: ResponsibilityCategory,
+        ): ResponsibilityCategory =
+            when (rawName) {
+                "RECOVERY" -> OTHER
+                "HOME" -> PERSONAL
+                else -> entries.firstOrNull { it.name == rawName } ?: fallback
+            }
     }
 }
 

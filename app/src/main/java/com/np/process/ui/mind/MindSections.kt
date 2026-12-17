@@ -40,6 +40,8 @@ internal fun LazyListScope.journalSectionItems(
         key = "journal_header",
         title = "Reflections",
         count = entries.size.takeIf { it > 0 },
+        actionLabel = "+ Add",
+        onAction = { onEvent(MindEvent.OpenJournalEditor()) },
     )
 
     if (entries.isEmpty()) {
@@ -107,6 +109,8 @@ internal fun LazyListScope.writingSectionItems(
         key = "writing_header",
         title = "Writing",
         count = pieces.size.takeIf { it > 0 },
+        actionLabel = "+ Add",
+        onAction = { onEvent(MindEvent.OpenWritingEditor()) },
     )
 
     if (pieces.isEmpty()) {

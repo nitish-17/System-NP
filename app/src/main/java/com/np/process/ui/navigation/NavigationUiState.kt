@@ -8,6 +8,18 @@ import com.np.process.domain.navigation.SectionId
 import com.np.process.domain.settings.ThemeMode
 import com.np.process.domain.xp.XpRewardEvent
 
+// State: state/dashboard.md#3-capabilities
+enum class XpBannerPhase {
+    SHOWING,
+    DISMISSING,
+}
+
+data class XpRewardBannerState(
+    val id: Long,
+    val reward: XpRewardEvent,
+    val phase: XpBannerPhase = XpBannerPhase.SHOWING,
+)
+
 // State: state/navigation-shell.md#5-screen-states
 sealed interface ProcessUiState {
     data object Loading : ProcessUiState
@@ -23,7 +35,7 @@ sealed interface ProcessUiState {
         val isRareActive: Boolean,
         val canSwipePinned: Boolean,
         val inlineErrorMessage: String? = null,
-        val activeXpReward: XpRewardEvent? = null,
+        val activeXpBanner: XpRewardBannerState? = null,
     ) : ProcessUiState {
         val screenOneId: ScreenId
             get() = pinnedScreens.first().id

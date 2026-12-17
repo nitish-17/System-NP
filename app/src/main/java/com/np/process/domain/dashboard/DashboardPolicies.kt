@@ -10,30 +10,26 @@ import com.np.process.domain.finances.RecurringBill
 import com.np.process.domain.finances.RecurringBillId
 import com.np.process.domain.food.MealEntry
 import com.np.process.domain.food.MealSlot
-import com.np.process.domain.growth.CertTalkItem
-import com.np.process.domain.growth.GrowthCueRecommendation
-import com.np.process.domain.growth.StudySession
-import com.np.process.domain.growth.Venture
-import com.np.process.domain.growth.VentureId
-import com.np.process.domain.growth.VentureUpdate
+import com.np.process.domain.growth.AdventureFocus
+import com.np.process.domain.growth.AdventureFocusId
+import com.np.process.domain.growth.AdventureSection
+import com.np.process.domain.growth.GrowthPolicies
 import com.np.process.domain.hobbies.HobbiesPolicies
-import com.np.process.domain.hobbies.HobbyId
-import com.np.process.domain.hobbies.HobbyLesson
-import com.np.process.domain.hobbies.HobbyPracticeSession
+import com.np.process.domain.hobbies.HobbyFocus
+import com.np.process.domain.hobbies.HobbyFocusId
 import com.np.process.domain.hobbies.HobbySection
-import com.np.process.domain.me.EyesightSnapshot
-import com.np.process.domain.me.WeightSnapshot
 import com.np.process.domain.mind.JournalEntry
 import com.np.process.domain.mind.WritingPiece
-import com.np.process.domain.movement.MobilitySession
 import com.np.process.domain.movement.MovementQueuePolicies
 import com.np.process.domain.movement.MovementSection
-import com.np.process.domain.movement.MovementWorkoutItem
 import com.np.process.domain.movement.RunningSession
-import com.np.process.domain.movement.StrengthSession
 import com.np.process.domain.movement.WeeklyRhythmProgress
 import com.np.process.domain.movement.WeeklyZone2Progress
 import com.np.process.domain.navigation.ScreenRegistry
+import com.np.process.domain.nextactions.NextActionId
+import com.np.process.domain.nextactions.NextActionItem
+import com.np.process.domain.nextactions.NextActionTimeLog
+import com.np.process.domain.nextactions.NextActionsPolicies
 import com.np.process.domain.people.CatchUpLog
 import com.np.process.domain.people.PeopleCueRecommendation
 import com.np.process.domain.people.PersonId
@@ -53,15 +49,9 @@ object DashboardPolicies {
         today: LocalDate,
         zoneId: ZoneId,
         runningSessions: List<RunningSession>,
-        strengthSessions: List<StrengthSession>,
-        mobilitySessions: List<MobilitySession>,
         mealEntries: List<MealEntry>,
-        weightSnapshots: List<WeightSnapshot>,
-        eyesightSnapshots: List<EyesightSnapshot>,
         journalEntries: List<JournalEntry> = emptyList(),
         writingPieces: List<WritingPiece> = emptyList(),
-        hobbySectionsById: Map<HobbyId, HobbySection> = emptyMap(),
-        hobbyPractices: List<HobbyPracticeSession> = emptyList(),
         completedTasksToday: List<ResponsibilityTask> = emptyList(),
         completedRoutinesToday: List<Pair<ResponsibilityRoutine, RoutineCompletion>> = emptyList(),
         financeCurrency: CurrencyOption = CurrencyOption.DEFAULT,
@@ -69,12 +59,11 @@ object DashboardPolicies {
         balanceSnapshotsToday: List<BalanceSnapshot> = emptyList(),
         financeBillsById: Map<RecurringBillId, RecurringBill> = emptyMap(),
         billPaymentsToday: List<BillPayment> = emptyList(),
-        studySessionsToday: List<StudySession> = emptyList(),
-        venturesById: Map<VentureId, Venture> = emptyMap(),
-        ventureUpdatesToday: List<VentureUpdate> = emptyList(),
-        certTalksCompletedToday: List<CertTalkItem> = emptyList(),
         peopleById: Map<PersonId, PersonRecord> = emptyMap(),
         catchUpsToday: List<CatchUpLog> = emptyList(),
+        nextActionsById: Map<NextActionId, NextActionItem> = emptyMap(),
+        nextActionTimeLogsToday: List<NextActionTimeLog> = emptyList(),
+        nextActionsZeroMinCompletedToday: List<NextActionItem> = emptyList(),
     ): List<DashboardActivityItem> {
         val items = buildList {
             runningSessions.forEach { run ->
@@ -88,36 +77,6 @@ object DashboardPolicies {
                         displayTime = null,
                         sortEpochMillis = run.updatedAtEpochMillis,
                         xpEarned = XpActivityType.RUNNING_SESSION.xp,
-                    ),
-                )
-            }
-            strengthSessions.forEach { strength ->
-                val rpePart = strength.rpe?.let { " · RPE ${it.value}" }.orEmpty()
-                add(
-                    DashboardActivityItem(
-                        key = "strength_${strength.id.value}",
-                        targetScreenId = ScreenRegistry.MOVEMENT,
-                        targetSectionId = ScreenRegistry.MOVEMENT_SECTION_STRENGTH,
-                        domainTag = "Strength",
-                        summary = "${strength.routineLabel}$rpePart",
-                        displayTime = null,
-                        sortEpochMillis = strength.updatedAtEpochMillis,
-                        xpEarned = XpActivityType.STRENGTH_SESSION.xp,
-                    ),
-                )
-            }
-            mobilitySessions.forEach { mobility ->
-                val durPart = mobility.durationMinutes?.let { " · ${it.value} min" }.orEmpty()
-                add(
-                    DashboardActivityItem(
-                        key = "mobility_${mobility.id.value}",
-                        targetScreenId = ScreenRegistry.MOVEMENT,
-                        targetSectionId = ScreenRegistry.MOVEMENT_SECTION_MOBILITY,
-                        domainTag = "Mobility",
-                        summary = "${mobility.activityType}$durPart",
-                        displayTime = null,
-                        sortEpochMillis = mobility.updatedAtEpochMillis,
-                        xpEarned = XpActivityType.MOBILITY_SESSION.xp,
                     ),
                 )
             }
@@ -135,32 +94,6 @@ object DashboardPolicies {
                         displayTime = meal.time,
                         sortEpochMillis = sortMillis,
                         xpEarned = XpActivityType.MEAL_ENTRY.xp,
-                    ),
-                )
-            }
-            weightSnapshots.forEach { weight ->
-                add(
-                    DashboardActivityItem(
-                        key = "weight_${weight.id.value}",
-                        targetScreenId = ScreenRegistry.ME,
-                        domainTag = "Weight",
-                        summary = "${formatNumber(weight.weightKg.value)} kg",
-                        displayTime = null,
-                        sortEpochMillis = weight.updatedAtEpochMillis,
-                        xpEarned = XpActivityType.WEIGHT_SNAPSHOT.xp,
-                    ),
-                )
-            }
-            eyesightSnapshots.forEach { eyesight ->
-                add(
-                    DashboardActivityItem(
-                        key = "eyesight_${eyesight.id.value}",
-                        targetScreenId = ScreenRegistry.ME,
-                        domainTag = "Eyesight",
-                        summary = eyesight.note ?: "Prescription snapshot",
-                        displayTime = null,
-                        sortEpochMillis = eyesight.updatedAtEpochMillis,
-                        xpEarned = XpActivityType.EYESIGHT_SNAPSHOT.xp,
                     ),
                 )
             }
@@ -189,29 +122,6 @@ object DashboardPolicies {
                         displayTime = null,
                         sortEpochMillis = writing.updatedAtEpochMillis,
                         xpEarned = XpActivityType.WRITING_PIECE.xp,
-                    ),
-                )
-            }
-            hobbyPractices.forEach { practice ->
-                val section = hobbySectionsById[practice.hobbyId]
-                val hobbyName = section?.name ?: "Hobby"
-                val sectionId = section?.sectionId ?: HobbySection.sectionIdFor(practice.hobbyId)
-                val summary =
-                    listOfNotNull(
-                        practice.lessonTitle,
-                        practice.durationMinutes?.let { "${it.value} min" },
-                        practice.notes,
-                    ).joinToString(" · ").ifEmpty { "$hobbyName practice" }
-                add(
-                    DashboardActivityItem(
-                        key = "hobby_${practice.id.value}",
-                        targetScreenId = ScreenRegistry.HOBBIES,
-                        targetSectionId = sectionId,
-                        domainTag = hobbyName,
-                        summary = summary,
-                        displayTime = null,
-                        sortEpochMillis = practice.updatedAtEpochMillis,
-                        xpEarned = XpActivityType.HOBBY_PRACTICE.xp,
                     ),
                 )
             }
@@ -277,57 +187,6 @@ object DashboardPolicies {
                     ),
                 )
             }
-            studySessionsToday.forEach { session ->
-                val summary =
-                    listOfNotNull(
-                        session.topicTitle,
-                        session.durationMinutes?.let { "${it.value} min" },
-                        session.notes,
-                    ).joinToString(" · ").ifEmpty { "Study session" }
-                add(
-                    DashboardActivityItem(
-                        key = "growth_study_${session.id.value}",
-                        targetScreenId = ScreenRegistry.GROWTH,
-                        targetSectionId = ScreenRegistry.GROWTH_SECTION_UPSKILLING,
-                        domainTag = "Growth",
-                        summary = summary,
-                        displayTime = null,
-                        sortEpochMillis = session.updatedAtEpochMillis,
-                        xpEarned = XpActivityType.STUDY_SESSION.xp,
-                    ),
-                )
-            }
-            ventureUpdatesToday.forEach { update ->
-                val ventureName = venturesById[update.ventureId]?.title
-                val summary =
-                    listOfNotNull(ventureName, update.summary).joinToString(": ")
-                add(
-                    DashboardActivityItem(
-                        key = "growth_venture_${update.id.value}",
-                        targetScreenId = ScreenRegistry.GROWTH,
-                        targetSectionId = ScreenRegistry.GROWTH_SECTION_VENTURES,
-                        domainTag = "Growth",
-                        summary = summary,
-                        displayTime = null,
-                        sortEpochMillis = update.updatedAtEpochMillis,
-                        xpEarned = XpActivityType.VENTURE_UPDATE.xp,
-                    ),
-                )
-            }
-            certTalksCompletedToday.forEach { item ->
-                add(
-                    DashboardActivityItem(
-                        key = "growth_cert_${item.id.value}",
-                        targetScreenId = ScreenRegistry.GROWTH,
-                        targetSectionId = ScreenRegistry.GROWTH_SECTION_CERTS_TALKS,
-                        domainTag = "Growth",
-                        summary = "Completed ${item.kind.title}: ${item.title}",
-                        displayTime = null,
-                        sortEpochMillis = item.completedAtEpochMillis ?: item.updatedAtEpochMillis,
-                        xpEarned = XpActivityType.CERT_TALK_COMPLETED.xp,
-                    ),
-                )
-            }
             catchUpsToday.forEach { catchUp ->
                 val personName = peopleById[catchUp.personId]?.name ?: "Contact"
                 val notePart = catchUp.notes?.let { " · $it" }.orEmpty()
@@ -341,6 +200,42 @@ object DashboardPolicies {
                         displayTime = null,
                         sortEpochMillis = catchUp.updatedAtEpochMillis,
                         xpEarned = XpActivityType.CATCH_UP_LOG.xp,
+                    ),
+                )
+            }
+            nextActionTimeLogsToday.forEach { log ->
+                val parentItem = nextActionsById[log.nextActionId]
+                val targetSection =
+                    if (parentItem?.isCompleted == true) {
+                        ScreenRegistry.NEXT_ACTIONS_SECTION_HISTORY
+                    } else {
+                        ScreenRegistry.NEXT_ACTIONS_SECTION_PIPELINE
+                    }
+                val actionLabel = parentItem?.action ?: "Next-Action"
+                add(
+                    DashboardActivityItem(
+                        key = "next_action_log_${log.id.value}",
+                        targetScreenId = ScreenRegistry.NEXT_ACTIONS,
+                        targetSectionId = targetSection,
+                        domainTag = "Next-Actions",
+                        summary = "$actionLabel (+${log.durationMinutes}m)",
+                        displayTime = null,
+                        sortEpochMillis = log.loggedAtEpochMillis,
+                        xpEarned = NextActionsPolicies.xpForMinutes(log.durationMinutes),
+                    ),
+                )
+            }
+            nextActionsZeroMinCompletedToday.forEach { item ->
+                add(
+                    DashboardActivityItem(
+                        key = "next_action_done_${item.id.value}",
+                        targetScreenId = ScreenRegistry.NEXT_ACTIONS,
+                        targetSectionId = ScreenRegistry.NEXT_ACTIONS_SECTION_HISTORY,
+                        domainTag = "Next-Actions",
+                        summary = "Done: ${item.action}",
+                        displayTime = null,
+                        sortEpochMillis = item.completedAtEpochMillis ?: item.updatedAtEpochMillis,
+                        xpEarned = 0,
                     ),
                 )
             }
@@ -360,7 +255,6 @@ object DashboardPolicies {
         todayRunsCount: Int,
         todayStrengthCount: Int,
         todayMobilityCount: Int,
-        pendingMovementWorkouts: List<MovementWorkoutItem>,
     ): DashboardCue? {
         data class EligibleMovement(
             val section: MovementSection,
@@ -442,32 +336,12 @@ object DashboardPolicies {
         val subtitle =
             if (eligible.size == 1) {
                 val single = eligible.first()
-                val nextWorkout =
-                    if (single.section != MovementSection.RUNNING) {
-                        MovementQueuePolicies.currentWorkoutFor(pendingMovementWorkouts, single.section)
-                    } else {
-                        null
-                    }
-                if (nextWorkout != null) {
-                    "${single.section.title} · Next: ${nextWorkout.title} (${single.completed}/${single.target} this week)"
-                } else {
-                    val remaining = (single.target - single.completed).coerceAtLeast(0)
-                    val noun = if (remaining == 1) single.unitSingular else single.unitPlural
-                    "${single.section.title} · $remaining $noun remaining (${single.completed}/${single.target} this week)"
-                }
+                val remaining = (single.target - single.completed).coerceAtLeast(0)
+                val noun = if (remaining == 1) single.unitSingular else single.unitPlural
+                "${single.section.title} · $remaining $noun remaining (${single.completed}/${single.target} this week)"
             } else {
                 eligible.joinToString(" · ") { item ->
-                    val nextWorkout =
-                        if (item.section != MovementSection.RUNNING) {
-                            MovementQueuePolicies.currentWorkoutFor(pendingMovementWorkouts, item.section)
-                        } else {
-                            null
-                        }
-                    if (nextWorkout != null) {
-                        "${item.section.title}: ${nextWorkout.title} (${item.completed}/${item.target})"
-                    } else {
-                        "${item.section.title} (${item.completed}/${item.target})"
-                    }
+                    "${item.section.title} (${item.completed}/${item.target})"
                 }
             }
 
@@ -497,19 +371,39 @@ object DashboardPolicies {
         todayRunsCount: Int = 0,
         todayStrengthCount: Int = 0,
         todayMobilityCount: Int = 0,
-        pendingMovementWorkouts: List<MovementWorkoutItem> = emptyList(),
         todayMeals: List<MealEntry> = emptyList(),
         todayJournalCount: Int = 0,
-        hasWeightSnapshot: Boolean,
         hobbySections: List<HobbySection> = emptyList(),
-        todayHobbyPractices: List<HobbyPracticeSession> = emptyList(),
-        pendingHobbyLessons: List<HobbyLesson> = emptyList(),
+        hobbyFocuses: List<HobbyFocus> = emptyList(),
+        completedHobbyFocusIdsToday: Set<HobbyFocusId> = emptySet(),
         remainingResponsibilitiesCount: Int = 0,
         dueSoonUnpaidBillsCount: Int = 0,
-        growthCueRecommendation: GrowthCueRecommendation? = null,
+        adventureSections: List<AdventureSection> = emptyList(),
+        adventureFocuses: List<AdventureFocus> = emptyList(),
+        completedAdventureFocusIdsToday: Set<AdventureFocusId> = emptySet(),
         peopleCueRecommendation: PeopleCueRecommendation? = null,
+        activeNextActions: List<NextActionItem> = emptyList(),
     ): List<DashboardCue> =
         buildList {
+            if (activeNextActions.isNotEmpty()) {
+                val sortedQueue = NextActionsPolicies.sortActiveQueue(activeNextActions)
+                val head = sortedQueue.first()
+                val subtitle =
+                    if (sortedQueue.size == 1) {
+                        "#1: ${head.action} (${head.estimate.label})"
+                    } else {
+                        "#1: ${head.action} (${head.estimate.label} · ${sortedQueue.size} in queue)"
+                    }
+                add(
+                    DashboardCue(
+                        id = "cue_next_actions_today",
+                        title = "Next-Actions",
+                        subtitle = subtitle,
+                        targetScreenId = ScreenRegistry.NEXT_ACTIONS,
+                        targetSectionId = ScreenRegistry.NEXT_ACTIONS_SECTION_PIPELINE,
+                    ),
+                )
+            }
             buildMovementCue(
                 today = today,
                 weeklyZone2Progress = weeklyZone2Progress,
@@ -518,7 +412,6 @@ object DashboardPolicies {
                 todayRunsCount = todayRunsCount,
                 todayStrengthCount = todayStrengthCount,
                 todayMobilityCount = todayMobilityCount,
-                pendingMovementWorkouts = pendingMovementWorkouts,
             )?.let(::add)
             if (remainingResponsibilitiesCount > 0) {
                 val noun = if (remainingResponsibilitiesCount == 1) "item" else "items"
@@ -544,16 +437,26 @@ object DashboardPolicies {
                     ),
                 )
             }
-            if (growthCueRecommendation != null) {
-                add(
-                    DashboardCue(
-                        id = "cue_growth_today",
-                        title = "Growth",
-                        subtitle = growthCueRecommendation.subtitle,
-                        targetScreenId = ScreenRegistry.GROWTH,
-                        targetSectionId = growthCueRecommendation.targetSectionId,
-                    ),
-                )
+            if (today != LocalDate.MIN) {
+                val dueAdventures =
+                    GrowthPolicies.dueSectionsToday(
+                        sections = adventureSections,
+                        focuses = adventureFocuses,
+                        completedFocusIdsToday = completedAdventureFocusIdsToday,
+                        today = today,
+                    )
+                if (dueAdventures.isNotEmpty()) {
+                    val firstDue = dueAdventures.first()
+                    add(
+                        DashboardCue(
+                            id = "cue_growth_today",
+                            title = "Growth",
+                            subtitle = dueAdventures.joinToString(", ") { it.name },
+                            targetScreenId = ScreenRegistry.GROWTH,
+                            targetSectionId = firstDue.sectionId,
+                        ),
+                    )
+                }
             }
             if (peopleCueRecommendation != null) {
                 add(
@@ -589,40 +492,25 @@ object DashboardPolicies {
                 )
             }
             if (today != LocalDate.MIN) {
-                val dueHobbies = HobbiesPolicies.dueSectionsToday(hobbySections, todayHobbyPractices, today)
+                val dueHobbies =
+                    HobbiesPolicies.dueSectionsToday(
+                        sections = hobbySections,
+                        focuses = hobbyFocuses,
+                        completedFocusIdsToday = completedHobbyFocusIdsToday,
+                        today = today,
+                    )
                 if (dueHobbies.isNotEmpty()) {
                     val firstDue = dueHobbies.first()
-                    val subtitle =
-                        if (dueHobbies.size == 1) {
-                            val nextLesson = HobbiesPolicies.currentLessonFor(pendingHobbyLessons, firstDue.id)
-                            if (nextLesson != null) {
-                                "${firstDue.name} · Next: ${nextLesson.title}"
-                            } else {
-                                "${firstDue.name} scheduled today"
-                            }
-                        } else {
-                            "Due today: ${dueHobbies.joinToString(", ") { it.name }}"
-                        }
                     add(
                         DashboardCue(
                             id = "cue_hobbies_today",
                             title = "Hobbies",
-                            subtitle = subtitle,
+                            subtitle = dueHobbies.joinToString(", ") { it.name },
                             targetScreenId = ScreenRegistry.HOBBIES,
                             targetSectionId = firstDue.sectionId,
                         ),
                     )
                 }
-            }
-            if (!hasWeightSnapshot) {
-                add(
-                    DashboardCue(
-                        id = "cue_me_weight",
-                        title = "Me",
-                        subtitle = "Log your first weight snapshot",
-                        targetScreenId = ScreenRegistry.ME,
-                    ),
-                )
             }
         }
 

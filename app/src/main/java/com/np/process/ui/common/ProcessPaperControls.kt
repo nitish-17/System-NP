@@ -296,6 +296,7 @@ internal fun ProcessClearDeleteDialog(
                     Button(
                         onClick = onConfirm,
                         enabled = isConfirmed && !isClearing,
+                        shape = MaterialTheme.shapes.small,
                         colors =
                             ButtonDefaults.buttonColors(
                                 containerColor = semantic.danger,

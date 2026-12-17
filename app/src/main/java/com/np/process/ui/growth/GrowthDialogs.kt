@@ -6,95 +6,27 @@ import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
-import androidx.compose.runtime.getValue
-import androidx.compose.runtime.mutableStateOf
-import androidx.compose.runtime.remember
-import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.focus.FocusDirection
-import androidx.compose.ui.platform.LocalFocusManager
 import androidx.compose.ui.text.input.ImeAction
-import androidx.compose.ui.text.input.KeyboardType
-import com.np.process.domain.growth.LearningTopicStatus
-import com.np.process.ui.common.ProcessChipFlowRow
 import com.np.process.ui.common.ProcessConfirmDialog
-import com.np.process.ui.common.ProcessDateFieldRow
-import com.np.process.ui.common.ProcessDatePickerDialog
 import com.np.process.ui.common.ProcessFormDialog
-import com.np.process.ui.common.formatDisplayDate
-import java.time.LocalDate
-
-@Composable
-internal fun GrowthEditorCoordinator(
-    state: GrowthUiState.Content,
-    editor: ActiveGrowthEditor,
-    onEvent: (GrowthEvent) -> Unit,
-) {
-    val deleteAction: (() -> Unit)? =
-        when (editor) {
-            is ActiveGrowthEditor.TopicEditor ->
-                editor.topicId?.let { id -> state.topics.firstOrNull { it.id == id } }?.let { topic ->
-                    {
-                        onEvent(GrowthEvent.CloseEditor)
-                        onEvent(GrowthEvent.RequestDeleteTopic(topic))
-                    }
-                }
-            is ActiveGrowthEditor.StudySessionEditor ->
-                editor.sessionId?.let { id -> state.studySessions.firstOrNull { it.id == id } }?.let { session ->
-                    {
-                        onEvent(GrowthEvent.CloseEditor)
-                        onEvent(GrowthEvent.RequestDeleteStudy(session))
-                    }
-                }
-            is ActiveGrowthEditor.VentureEditor ->
-                editor.ventureId?.let { id -> state.ventures.firstOrNull { it.id == id } }?.let { venture ->
-                    {
-                        onEvent(GrowthEvent.CloseEditor)
-                        onEvent(GrowthEvent.RequestDeleteVenture(venture))
-                    }
-                }
-            is ActiveGrowthEditor.VentureUpdateEditor ->
-                editor.updateId?.let { id -> state.ventureUpdates.firstOrNull { it.id == id } }?.let { update ->
-                    {
-                        onEvent(GrowthEvent.CloseEditor)
-                        onEvent(GrowthEvent.RequestDeleteVentureUpdate(update, editor.ventureTitle))
-                    }
-                }
-            is ActiveGrowthEditor.CertTalkEditor ->
-                editor.certTalkId?.let { id -> state.certTalks.firstOrNull { it.id == id } }?.let { item ->
-                    {
-                        onEvent(GrowthEvent.CloseEditor)
-                        onEvent(GrowthEvent.RequestDeleteCertTalk(item))
-                    }
-                }
-        }
-
-    GrowthEditorHost(
-        editor = editor,
-        today = state.today,
-        onDelete = deleteAction,
-        onEvent = onEvent,
-    )
-}
 
 @Composable
 internal fun GrowthEditorHost(
     editor: ActiveGrowthEditor,
-    today: LocalDate,
-    onDelete: (() -> Unit)?,
     onEvent: (GrowthEvent) -> Unit,
 ) {
     when (editor) {
-        is ActiveGrowthEditor.TopicEditor ->
-            TopicEditorDialog(editor = editor, onDelete = onDelete, onEvent = onEvent)
-        is ActiveGrowthEditor.StudySessionEditor ->
-            StudyEditorDialog(editor = editor, today = today, onDelete = onDelete, onEvent = onEvent)
-        is ActiveGrowthEditor.VentureEditor ->
-            VentureEditorDialog(editor = editor, onDelete = onDelete, onEvent = onEvent)
-        is ActiveGrowthEditor.VentureUpdateEditor ->
-            VentureUpdateEditorDialog(editor = editor, today = today, onDelete = onDelete, onEvent = onEvent)
-        is ActiveGrowthEditor.CertTalkEditor ->
-            CertTalkEditorDialog(editor = editor, today = today, onDelete = onDelete, onEvent = onEvent)
+        is ActiveGrowthEditor.SectionEditor ->
+            AdventureEditorDialog(
+                editor = editor,
+                onEvent = onEvent,
+            )
+        is ActiveGrowthEditor.FocusEditor ->
+            AdventureFocusEditorDialog(
+                editor = editor,
+                onEvent = onEvent,
+            )
     }
 }
 
@@ -104,143 +36,75 @@ internal fun DeleteGrowthDialog(
     onConfirm: () -> Unit,
     onDismiss: () -> Unit,
 ) {
-    val label =
+    val (title, message) =
         when (target) {
-            is PendingGrowthDelete.Topic -> "topic \"${target.topic.title}\""
-            is PendingGrowthDelete.Study -> "study session on ${formatDisplayDate(target.session.date)}"
-            is PendingGrowthDelete.VentureItem -> "venture \"${target.venture.title}\" and all its updates"
-            is PendingGrowthDelete.VentureLog -> "${target.ventureTitle} progress update"
-            is PendingGrowthDelete.CertTalk -> "\"${target.item.title}\""
+            is PendingGrowthDelete.Section ->
+                "Delete adventure" to
+                    "Delete \"${target.section.name}\"? This removes its schedule and focus sub-tabs. " +
+                    "Linked Next-Actions, time logs, and earned XP will be kept."
+            is PendingGrowthDelete.Focus ->
+                "Delete focus" to
+                    "Remove \"${target.focus.name}\" from ${target.adventureName}? " +
+                    "Linked Next-Actions, time logs, and earned XP will be kept."
         }
     ProcessConfirmDialog(
-        title = "Delete item",
-        message = "Remove $label?",
+        title = title,
+        message = message,
         onConfirm = onConfirm,
         onDismiss = onDismiss,
     )
 }
 
 @Composable
-private fun TopicEditorDialog(
-    editor: ActiveGrowthEditor.TopicEditor,
-    onDelete: (() -> Unit)?,
+private fun AdventureEditorDialog(
+    editor: ActiveGrowthEditor.SectionEditor,
     onEvent: (GrowthEvent) -> Unit,
 ) {
-    val focusManager = LocalFocusManager.current
     ProcessFormDialog(
-        title = if (editor.topicId == null) "Add Learning Topic" else "Edit Topic",
+        title = if (editor.adventureId == null) "Add Adventure" else "Rename Adventure",
         onDismiss = { onEvent(GrowthEvent.CloseEditor) },
-        onConfirm = { onEvent(GrowthEvent.SaveTopic) },
+        onConfirm = { onEvent(GrowthEvent.SaveAdventure) },
         isSaving = editor.isSaving,
         errorMessage = editor.saveError,
-        onDelete = onDelete,
     ) {
         OutlinedTextField(
-            value = editor.titleInput,
-            onValueChange = { onEvent(GrowthEvent.UpdateTopicTitle(it)) },
-            label = { Text("Topic title") },
-            isError = editor.titleError != null,
-            supportingText = editor.titleError?.let { msg -> { Text(msg) } },
+            value = editor.nameInput,
+            onValueChange = { onEvent(GrowthEvent.UpdateAdventureName(it)) },
+            label = { Text("Adventure name") },
+            placeholder = { Text("e.g. App Dev, Writing, Design") },
+            isError = editor.nameError != null,
+            supportingText = editor.nameError?.let { msg -> { Text(msg) } },
             singleLine = true,
-            keyboardOptions = KeyboardOptions(imeAction = ImeAction.Next),
-            keyboardActions = KeyboardActions(onNext = { focusManager.moveFocus(FocusDirection.Down) }),
-            modifier = Modifier.fillMaxWidth(),
-        )
-        ProcessChipFlowRow(
-            items = LearningTopicStatus.entries,
-            selected = editor.status,
-            itemLabel = { it.title },
-            onSelect = { onEvent(GrowthEvent.UpdateTopicStatus(it)) },
-            label = "Status",
-        )
-        OutlinedTextField(
-            value = editor.referenceInput,
-            onValueChange = { onEvent(GrowthEvent.UpdateTopicReference(it)) },
-            label = { Text("Book / course / reference (optional)") },
-            singleLine = true,
-            keyboardOptions = KeyboardOptions(imeAction = ImeAction.Next),
-            keyboardActions = KeyboardActions(onNext = { focusManager.moveFocus(FocusDirection.Down) }),
-            modifier = Modifier.fillMaxWidth(),
-        )
-        OutlinedTextField(
-            value = editor.notesInput,
-            onValueChange = { onEvent(GrowthEvent.UpdateTopicNotes(it)) },
-            label = { Text("Notes (optional)") },
-            minLines = 2,
-            maxLines = 4,
+            keyboardOptions = KeyboardOptions(imeAction = ImeAction.Done),
+            keyboardActions = KeyboardActions(onDone = { onEvent(GrowthEvent.SaveAdventure) }),
             modifier = Modifier.fillMaxWidth(),
         )
     }
 }
 
 @Composable
-private fun StudyEditorDialog(
-    editor: ActiveGrowthEditor.StudySessionEditor,
-    today: LocalDate,
-    onDelete: (() -> Unit)?,
+private fun AdventureFocusEditorDialog(
+    editor: ActiveGrowthEditor.FocusEditor,
     onEvent: (GrowthEvent) -> Unit,
 ) {
-    val focusManager = LocalFocusManager.current
-    var showDatePicker by remember { mutableStateOf(false) }
-
     ProcessFormDialog(
-        title = if (editor.sessionId == null) "Log Study Session" else "Edit Study Session",
+        title = if (editor.focusId == null) "Add ${editor.adventureName} Focus" else "Rename Focus",
         onDismiss = { onEvent(GrowthEvent.CloseEditor) },
-        onConfirm = { onEvent(GrowthEvent.SaveStudySession) },
+        onConfirm = { onEvent(GrowthEvent.SaveFocus) },
         isSaving = editor.isSaving,
         errorMessage = editor.saveError,
-        onDelete = onDelete,
     ) {
-        ProcessDateFieldRow(
-            label = "Date",
-            date = editor.date,
-            today = today,
-            onPickDate = { showDatePicker = true },
-            onQuickToday = { onEvent(GrowthEvent.UpdateStudyDate(today)) },
-            onQuickYesterday = { onEvent(GrowthEvent.UpdateStudyDate(today.minusDays(1))) },
-        )
         OutlinedTextField(
-            value = editor.durationInput,
-            onValueChange = { onEvent(GrowthEvent.UpdateStudyDuration(it)) },
-            label = { Text("Duration in minutes (optional)") },
-            keyboardOptions =
-                KeyboardOptions(
-                    keyboardType = KeyboardType.Number,
-                    imeAction = ImeAction.Next,
-                ),
-            keyboardActions = KeyboardActions(onNext = { focusManager.moveFocus(FocusDirection.Down) }),
-            isError = editor.durationError != null,
-            supportingText = editor.durationError?.let { msg -> { Text(msg) } },
+            value = editor.nameInput,
+            onValueChange = { onEvent(GrowthEvent.UpdateFocusName(it)) },
+            label = { Text("Focus name") },
+            placeholder = { Text("e.g. UI, Backend, Testing") },
+            isError = editor.nameError != null,
+            supportingText = editor.nameError?.let { msg -> { Text(msg) } },
             singleLine = true,
+            keyboardOptions = KeyboardOptions(imeAction = ImeAction.Done),
+            keyboardActions = KeyboardActions(onDone = { onEvent(GrowthEvent.SaveFocus) }),
             modifier = Modifier.fillMaxWidth(),
-        )
-        OutlinedTextField(
-            value = editor.topicTitleInput,
-            onValueChange = { onEvent(GrowthEvent.UpdateStudyTopicTitle(it)) },
-            label = { Text("Topic / subject (optional)") },
-            singleLine = true,
-            keyboardOptions = KeyboardOptions(imeAction = ImeAction.Next),
-            keyboardActions = KeyboardActions(onNext = { focusManager.moveFocus(FocusDirection.Down) }),
-            modifier = Modifier.fillMaxWidth(),
-        )
-        OutlinedTextField(
-            value = editor.notesInput,
-            onValueChange = { onEvent(GrowthEvent.UpdateStudyNotes(it)) },
-            label = { Text("Notes / key takeaway (optional)") },
-            minLines = 2,
-            maxLines = 4,
-            modifier = Modifier.fillMaxWidth(),
-        )
-    }
-
-    if (showDatePicker) {
-        ProcessDatePickerDialog(
-            initialDate = editor.date,
-            onSelectDate = {
-                onEvent(GrowthEvent.UpdateStudyDate(it))
-                showDatePicker = false
-            },
-            onDismiss = { showDatePicker = false },
         )
     }
 }

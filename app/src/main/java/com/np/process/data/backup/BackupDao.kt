@@ -9,24 +9,17 @@ import com.np.process.data.finances.BillPaymentEntity
 import com.np.process.data.finances.FinancialAccountEntity
 import com.np.process.data.finances.RecurringBillEntity
 import com.np.process.data.food.MealEntryEntity
-import com.np.process.data.growth.CertTalkEntity
-import com.np.process.data.growth.LearningTopicEntity
-import com.np.process.data.growth.StudySessionEntity
-import com.np.process.data.growth.VentureEntity
-import com.np.process.data.growth.VentureUpdateEntity
-import com.np.process.data.hobbies.HobbyLessonEntity
-import com.np.process.data.hobbies.HobbyPracticeEntity
+import com.np.process.data.growth.AdventureFocusEntity
+import com.np.process.data.growth.AdventureSectionEntity
+import com.np.process.data.hobbies.HobbyFocusEntity
 import com.np.process.data.hobbies.HobbySectionEntity
-import com.np.process.data.me.EyesightSnapshotEntity
-import com.np.process.data.me.ProfileBaselineEntity
-import com.np.process.data.me.WeightSnapshotEntity
 import com.np.process.data.mind.JournalEntryEntity
 import com.np.process.data.mind.PersonalPrincipleEntity
 import com.np.process.data.mind.WritingPieceEntity
-import com.np.process.data.movement.MobilitySessionEntity
-import com.np.process.data.movement.MovementWorkoutItemEntity
+import com.np.process.data.movement.MovementFocusEntity
 import com.np.process.data.movement.RunningSessionEntity
-import com.np.process.data.movement.StrengthSessionEntity
+import com.np.process.data.nextactions.NextActionEntity
+import com.np.process.data.nextactions.NextActionTimeLogEntity
 import com.np.process.data.people.CatchUpLogEntity
 import com.np.process.data.people.OccasionEntity
 import com.np.process.data.people.PersonEntity
@@ -42,29 +35,14 @@ interface BackupDao {
     @Query("SELECT * FROM xp_profile WHERE id = :id LIMIT 1")
     suspend fun getXpProfile(id: Int = XpProfileEntity.SINGLETON_ID): XpProfileEntity?
 
-    @Query("SELECT * FROM profile_baseline WHERE id = :id LIMIT 1")
-    suspend fun getProfileBaseline(id: Int = ProfileBaselineEntity.SINGLETON_ID): ProfileBaselineEntity?
-
-    @Query("SELECT * FROM weight_snapshots")
-    suspend fun getAllWeightSnapshots(): List<WeightSnapshotEntity>
-
-    @Query("SELECT * FROM eyesight_snapshots")
-    suspend fun getAllEyesightSnapshots(): List<EyesightSnapshotEntity>
-
     @Query("SELECT * FROM meal_entries")
     suspend fun getAllMealEntries(): List<MealEntryEntity>
 
     @Query("SELECT * FROM running_sessions")
     suspend fun getAllRunningSessions(): List<RunningSessionEntity>
 
-    @Query("SELECT * FROM strength_sessions")
-    suspend fun getAllStrengthSessions(): List<StrengthSessionEntity>
-
-    @Query("SELECT * FROM mobility_sessions")
-    suspend fun getAllMobilitySessions(): List<MobilitySessionEntity>
-
-    @Query("SELECT * FROM movement_workout_queue")
-    suspend fun getAllMovementWorkoutItems(): List<MovementWorkoutItemEntity>
+    @Query("SELECT * FROM movement_focuses")
+    suspend fun getAllMovementFocuses(): List<MovementFocusEntity>
 
     @Query("SELECT * FROM journal_entries")
     suspend fun getAllJournalEntries(): List<JournalEntryEntity>
@@ -78,11 +56,8 @@ interface BackupDao {
     @Query("SELECT * FROM hobby_sections")
     suspend fun getAllHobbySections(): List<HobbySectionEntity>
 
-    @Query("SELECT * FROM hobby_lessons")
-    suspend fun getAllHobbyLessons(): List<HobbyLessonEntity>
-
-    @Query("SELECT * FROM hobby_practice_sessions")
-    suspend fun getAllHobbyPractices(): List<HobbyPracticeEntity>
+    @Query("SELECT * FROM hobby_focuses")
+    suspend fun getAllHobbyFocuses(): List<HobbyFocusEntity>
 
     @Query("SELECT * FROM responsibility_tasks")
     suspend fun getAllTasks(): List<ResponsibilityTaskEntity>
@@ -105,20 +80,11 @@ interface BackupDao {
     @Query("SELECT * FROM bill_payments")
     suspend fun getAllBillPayments(): List<BillPaymentEntity>
 
-    @Query("SELECT * FROM learning_topics")
-    suspend fun getAllLearningTopics(): List<LearningTopicEntity>
+    @Query("SELECT * FROM adventure_sections")
+    suspend fun getAllAdventureSections(): List<AdventureSectionEntity>
 
-    @Query("SELECT * FROM study_sessions")
-    suspend fun getAllStudySessions(): List<StudySessionEntity>
-
-    @Query("SELECT * FROM ventures")
-    suspend fun getAllVentures(): List<VentureEntity>
-
-    @Query("SELECT * FROM venture_updates")
-    suspend fun getAllVentureUpdates(): List<VentureUpdateEntity>
-
-    @Query("SELECT * FROM cert_talks")
-    suspend fun getAllCertTalks(): List<CertTalkEntity>
+    @Query("SELECT * FROM adventure_focuses")
+    suspend fun getAllAdventureFocuses(): List<AdventureFocusEntity>
 
     @Query("SELECT * FROM people_contacts")
     suspend fun getAllPeople(): List<PersonEntity>
@@ -135,17 +101,14 @@ interface BackupDao {
     @Query("SELECT * FROM item_steps")
     suspend fun getAllItemSteps(): List<ItemStepEntity>
 
+    @Query("SELECT * FROM next_actions")
+    suspend fun getAllNextActions(): List<NextActionEntity>
+
+    @Query("SELECT * FROM next_action_time_logs")
+    suspend fun getAllNextActionTimeLogs(): List<NextActionTimeLogEntity>
+
     @Insert(onConflict = OnConflictStrategy.REPLACE)
     suspend fun insertXpProfile(entity: XpProfileEntity)
-
-    @Insert(onConflict = OnConflictStrategy.REPLACE)
-    suspend fun insertProfileBaseline(entity: ProfileBaselineEntity)
-
-    @Insert(onConflict = OnConflictStrategy.REPLACE)
-    suspend fun insertWeightSnapshots(items: List<WeightSnapshotEntity>)
-
-    @Insert(onConflict = OnConflictStrategy.REPLACE)
-    suspend fun insertEyesightSnapshots(items: List<EyesightSnapshotEntity>)
 
     @Insert(onConflict = OnConflictStrategy.REPLACE)
     suspend fun insertMealEntries(items: List<MealEntryEntity>)
@@ -154,13 +117,7 @@ interface BackupDao {
     suspend fun insertRunningSessions(items: List<RunningSessionEntity>)
 
     @Insert(onConflict = OnConflictStrategy.REPLACE)
-    suspend fun insertStrengthSessions(items: List<StrengthSessionEntity>)
-
-    @Insert(onConflict = OnConflictStrategy.REPLACE)
-    suspend fun insertMobilitySessions(items: List<MobilitySessionEntity>)
-
-    @Insert(onConflict = OnConflictStrategy.REPLACE)
-    suspend fun insertMovementWorkoutItems(items: List<MovementWorkoutItemEntity>)
+    suspend fun insertMovementFocuses(items: List<MovementFocusEntity>)
 
     @Insert(onConflict = OnConflictStrategy.REPLACE)
     suspend fun insertJournalEntries(items: List<JournalEntryEntity>)
@@ -175,10 +132,7 @@ interface BackupDao {
     suspend fun insertHobbySections(items: List<HobbySectionEntity>)
 
     @Insert(onConflict = OnConflictStrategy.REPLACE)
-    suspend fun insertHobbyLessons(items: List<HobbyLessonEntity>)
-
-    @Insert(onConflict = OnConflictStrategy.REPLACE)
-    suspend fun insertHobbyPractices(items: List<HobbyPracticeEntity>)
+    suspend fun insertHobbyFocuses(items: List<HobbyFocusEntity>)
 
     @Insert(onConflict = OnConflictStrategy.REPLACE)
     suspend fun insertTasks(items: List<ResponsibilityTaskEntity>)
@@ -202,19 +156,10 @@ interface BackupDao {
     suspend fun insertBillPayments(items: List<BillPaymentEntity>)
 
     @Insert(onConflict = OnConflictStrategy.REPLACE)
-    suspend fun insertLearningTopics(items: List<LearningTopicEntity>)
+    suspend fun insertAdventureSections(items: List<AdventureSectionEntity>)
 
     @Insert(onConflict = OnConflictStrategy.REPLACE)
-    suspend fun insertStudySessions(items: List<StudySessionEntity>)
-
-    @Insert(onConflict = OnConflictStrategy.REPLACE)
-    suspend fun insertVentures(items: List<VentureEntity>)
-
-    @Insert(onConflict = OnConflictStrategy.REPLACE)
-    suspend fun insertVentureUpdates(items: List<VentureUpdateEntity>)
-
-    @Insert(onConflict = OnConflictStrategy.REPLACE)
-    suspend fun insertCertTalks(items: List<CertTalkEntity>)
+    suspend fun insertAdventureFocuses(items: List<AdventureFocusEntity>)
 
     @Insert(onConflict = OnConflictStrategy.REPLACE)
     suspend fun insertPeople(items: List<PersonEntity>)
@@ -231,6 +176,12 @@ interface BackupDao {
     @Insert(onConflict = OnConflictStrategy.REPLACE)
     suspend fun insertItemSteps(items: List<ItemStepEntity>)
 
+    @Insert(onConflict = OnConflictStrategy.REPLACE)
+    suspend fun insertNextActions(items: List<NextActionEntity>)
+
+    @Insert(onConflict = OnConflictStrategy.REPLACE)
+    suspend fun insertNextActionTimeLogs(items: List<NextActionTimeLogEntity>)
+
     // Delete child tables before parent tables so foreign-key deletes remain atomic inside a single transaction.
     @Query("DELETE FROM routine_completions")
     suspend fun deleteRoutineCompletions()
@@ -241,23 +192,11 @@ interface BackupDao {
     @Query("DELETE FROM bill_payments")
     suspend fun deleteBillPayments()
 
-    @Query("DELETE FROM venture_updates")
-    suspend fun deleteVentureUpdates()
-
     @Query("DELETE FROM catch_up_logs")
     suspend fun deleteCatchUpLogs()
 
     @Query("DELETE FROM xp_profile")
     suspend fun deleteXpProfile()
-
-    @Query("DELETE FROM profile_baseline")
-    suspend fun deleteProfileBaseline()
-
-    @Query("DELETE FROM weight_snapshots")
-    suspend fun deleteWeightSnapshots()
-
-    @Query("DELETE FROM eyesight_snapshots")
-    suspend fun deleteEyesightSnapshots()
 
     @Query("DELETE FROM meal_entries")
     suspend fun deleteMealEntries()
@@ -265,14 +204,8 @@ interface BackupDao {
     @Query("DELETE FROM running_sessions")
     suspend fun deleteRunningSessions()
 
-    @Query("DELETE FROM strength_sessions")
-    suspend fun deleteStrengthSessions()
-
-    @Query("DELETE FROM mobility_sessions")
-    suspend fun deleteMobilitySessions()
-
-    @Query("DELETE FROM movement_workout_queue")
-    suspend fun deleteMovementWorkoutItems()
+    @Query("DELETE FROM movement_focuses")
+    suspend fun deleteMovementFocuses()
 
     @Query("DELETE FROM journal_entries")
     suspend fun deleteJournalEntries()
@@ -283,11 +216,8 @@ interface BackupDao {
     @Query("DELETE FROM writing_pieces")
     suspend fun deleteWritingPieces()
 
-    @Query("DELETE FROM hobby_lessons")
-    suspend fun deleteHobbyLessons()
-
-    @Query("DELETE FROM hobby_practice_sessions")
-    suspend fun deleteHobbyPractices()
+    @Query("DELETE FROM hobby_focuses")
+    suspend fun deleteHobbyFocuses()
 
     @Query("DELETE FROM hobby_sections")
     suspend fun deleteHobbySections()
@@ -304,17 +234,11 @@ interface BackupDao {
     @Query("DELETE FROM recurring_bills")
     suspend fun deleteRecurringBills()
 
-    @Query("DELETE FROM learning_topics")
-    suspend fun deleteLearningTopics()
+    @Query("DELETE FROM adventure_focuses")
+    suspend fun deleteAdventureFocuses()
 
-    @Query("DELETE FROM study_sessions")
-    suspend fun deleteStudySessions()
-
-    @Query("DELETE FROM ventures")
-    suspend fun deleteVentures()
-
-    @Query("DELETE FROM cert_talks")
-    suspend fun deleteCertTalks()
+    @Query("DELETE FROM adventure_sections")
+    suspend fun deleteAdventureSections()
 
     @Query("DELETE FROM people_contacts")
     suspend fun deletePeople()
@@ -327,4 +251,10 @@ interface BackupDao {
 
     @Query("DELETE FROM item_steps")
     suspend fun deleteItemSteps()
+
+    @Query("DELETE FROM next_action_time_logs")
+    suspend fun deleteNextActionTimeLogs()
+
+    @Query("DELETE FROM next_actions")
+    suspend fun deleteNextActions()
 }

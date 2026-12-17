@@ -11,20 +11,32 @@ import androidx.compose.runtime.Composable
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.unit.dp
+import com.np.process.domain.nextactions.NextActionParentStats
 import com.np.process.domain.responsibilities.ResponsibilitiesPolicies
+import com.np.process.domain.responsibilities.ResponsibilityRoutine
+import com.np.process.domain.responsibilities.ResponsibilityTask
 import com.np.process.domain.responsibilities.RoutineId
 import com.np.process.domain.steps.StepTarget
 import com.np.process.domain.steps.StepTargetType
 import com.np.process.ui.common.ProcessChip
 import com.np.process.ui.common.groupedCardItems
 import com.np.process.ui.common.processSectionHeaderItem
+import com.np.process.ui.steps.ItemInspectorTab
 import com.np.process.ui.theme.ProcessSpacing
 
 internal fun LazyListScope.routinesSectionItems(
     state: ResponsibilitiesUiState.Content,
     onEvent: (ResponsibilitiesEvent) -> Unit,
-    onOpenSteps: (StepTarget, String) -> Unit,
+    onOpenInspector: (StepTarget, String, String?, ItemInspectorTab) -> Unit,
 ) {
+    val filteredRoutines =
+        ResponsibilitiesPolicies.filteredRoutines(
+            routines = state.routines,
+            timeBlockFilter = state.selectedTimeBlockFilter,
+            energyFilter = state.selectedEnergyFilter,
+            categoryFilter = state.selectedCategoryFilter,
+        )
+
     item(key = "routines_top_header", contentType = "top_header") {
         SectionTopHeader(
             title = "Recurring Routines",
@@ -34,16 +46,33 @@ internal fun LazyListScope.routinesSectionItems(
         )
     }
 
-    if (state.routines.isEmpty()) {
+    responsibilityFilterItems(
+        key = "routines_filters",
+        state = state,
+        onEvent = onEvent,
+    )
+
+    if (filteredRoutines.isEmpty()) {
         item(key = "routines_empty", contentType = "empty_card") {
+            val hasFilteredOut = state.hasActiveFilters() && state.routines.isNotEmpty()
             EmptySectionCard(
-                message = "No routines yet. Add daily, weekday, or every-N-days responsibilities.",
-                actionLabel = "Add First Routine",
-                onAction = { onEvent(ResponsibilitiesEvent.OpenRoutineEditor()) },
+                message =
+                    if (hasFilteredOut) {
+                        "No routines match these filters."
+                    } else {
+                        "No routines yet. Add daily, weekday, or every-N-days responsibilities."
+                    },
+                actionLabel = if (hasFilteredOut) "Clear Filters" else "Add First Routine",
+                onAction = {
+                    if (hasFilteredOut) {
+                        onEvent(ResponsibilitiesEvent.ClearFilters)
+                    } else {
+                        onEvent(ResponsibilitiesEvent.OpenRoutineEditor())
+                    }
+                },
             )
         }
     } else {
-        val sortedRoutines = state.routines.sortedBy { it.title.lowercase() }
         val completedRoutineIdsToday =
             state.routineCompletions
                 .asSequence()
@@ -53,27 +82,36 @@ internal fun LazyListScope.routinesSectionItems(
         processSectionHeaderItem(
             key = "all_routines_header",
             title = "All Routines",
-            count = sortedRoutines.size,
+            count = filteredRoutines.size,
         )
         groupedCardItems(
-            items = sortedRoutines,
+            items = filteredRoutines,
             key = { _, routine -> "routine_${routine.id.value}" },
             contentType = { _, _ -> "routine_row" },
             dividerIndent = 56.dp,
         ) { _, routine ->
             val completedToday = routine.id in completedRoutineIdsToday
+            val stepCount = state.routineStepCounts[routine.id.value] ?: 0
+            val stats = state.routineNextActionStats[routine.id.value] ?: NextActionParentStats()
+            val preferredTab =
+                if (stats.totalCount > 0 && stepCount == 0) {
+                    ItemInspectorTab.NEXT_ACTIONS
+                } else {
+                    ItemInspectorTab.STEPS
+                }
+            val target = StepTarget(StepTargetType.RESPONSIBILITY_ROUTINE, routine.id.value)
+            val subtitle = routineInspectorSubtitle(routine)
             RoutineListRow(
                 routine = routine,
                 isCompletedToday = completedToday,
                 showCadenceInMeta = true,
-                stepCount = state.routineStepCounts[routine.id.value] ?: 0,
+                stepCount = stepCount,
+                nextActionStats = stats,
                 onToggleCompleteToday = {
                     onEvent(ResponsibilitiesEvent.SetRoutineCompletedToday(routine.id, completed = !completedToday))
                 },
-                onEdit = { onEvent(ResponsibilitiesEvent.OpenRoutineEditor(routine)) },
-                onLongPress = {
-                    onOpenSteps(StepTarget(StepTargetType.RESPONSIBILITY_ROUTINE, routine.id.value), routine.title)
-                },
+                onInspect = { onOpenInspector(target, routine.title, subtitle, preferredTab) },
+                onLongPress = { onOpenInspector(target, routine.title, subtitle, preferredTab) },
             )
         }
     }
@@ -82,10 +120,22 @@ internal fun LazyListScope.routinesSectionItems(
 internal fun LazyListScope.backlogSectionItems(
     state: ResponsibilitiesUiState.Content,
     onEvent: (ResponsibilitiesEvent) -> Unit,
-    onOpenSteps: (StepTarget, String) -> Unit,
+    onOpenInspector: (StepTarget, String, String?, ItemInspectorTab) -> Unit,
 ) {
-    val activeBacklog = ResponsibilitiesPolicies.activeBacklogTasks(state.tasks)
-    val completedTasks = ResponsibilitiesPolicies.completedBacklogTasks(state.tasks)
+    val activeBacklog =
+        ResponsibilitiesPolicies.activeBacklogTasks(
+            tasks = state.tasks,
+            timeBlockFilter = state.selectedTimeBlockFilter,
+            energyFilter = state.selectedEnergyFilter,
+            categoryFilter = state.selectedCategoryFilter,
+        )
+    val completedTasks =
+        ResponsibilitiesPolicies.completedBacklogTasks(
+            tasks = state.tasks,
+            timeBlockFilter = state.selectedTimeBlockFilter,
+            energyFilter = state.selectedEnergyFilter,
+            categoryFilter = state.selectedCategoryFilter,
+        )
 
     item(key = "backlog_top_header", contentType = "top_header") {
         SectionTopHeader(
@@ -96,12 +146,31 @@ internal fun LazyListScope.backlogSectionItems(
         )
     }
 
+    responsibilityFilterItems(
+        key = "backlog_filters",
+        state = state,
+        onEvent = onEvent,
+    )
+
     if (activeBacklog.isEmpty()) {
         item(key = "backlog_empty", contentType = "empty_card") {
+            val hasUncompletedTasks = state.tasks.any { !it.isCompleted }
+            val hasFilteredOut = state.hasActiveFilters() && hasUncompletedTasks
             EmptySectionCard(
-                message = "Backlog is empty. Add one-off work items, errands, or talks/prep tasks.",
-                actionLabel = "Add Task",
-                onAction = { onEvent(ResponsibilitiesEvent.OpenTaskEditor(defaultDueToday = false)) },
+                message =
+                    if (hasFilteredOut) {
+                        "No queued tasks match these filters."
+                    } else {
+                        "Backlog is empty. Add one-off work items, errands, or talks/prep tasks."
+                    },
+                actionLabel = if (hasFilteredOut) "Clear Filters" else "Add Task",
+                onAction = {
+                    if (hasFilteredOut) {
+                        onEvent(ResponsibilitiesEvent.ClearFilters)
+                    } else {
+                        onEvent(ResponsibilitiesEvent.OpenTaskEditor(defaultDueToday = false))
+                    }
+                },
             )
         }
     } else {
@@ -116,21 +185,30 @@ internal fun LazyListScope.backlogSectionItems(
             contentType = { _, _ -> "task_row" },
             dividerIndent = 56.dp,
         ) { _, task ->
+            val stepCount = state.taskStepCounts[task.id.value] ?: 0
+            val stats = state.taskNextActionStats[task.id.value] ?: NextActionParentStats()
+            val preferredTab =
+                if (stats.totalCount > 0 && stepCount == 0) {
+                    ItemInspectorTab.NEXT_ACTIONS
+                } else {
+                    ItemInspectorTab.STEPS
+                }
+            val target = StepTarget(StepTargetType.RESPONSIBILITY_TASK, task.id.value)
+            val subtitle = taskInspectorSubtitle(task)
             TaskListRow(
                 task = task,
                 today = state.today,
                 showScheduleToday = true,
-                stepCount = state.taskStepCounts[task.id.value] ?: 0,
+                stepCount = stepCount,
+                nextActionStats = stats,
                 onToggleComplete = {
                     onEvent(ResponsibilitiesEvent.SetTaskCompleted(task.id, completed = true))
                 },
                 onScheduleToday = {
                     onEvent(ResponsibilitiesEvent.ScheduleTaskForToday(task.id))
                 },
-                onEdit = { onEvent(ResponsibilitiesEvent.OpenTaskEditor(task = task)) },
-                onLongPress = {
-                    onOpenSteps(StepTarget(StepTargetType.RESPONSIBILITY_TASK, task.id.value), task.title)
-                },
+                onInspect = { onOpenInspector(target, task.title, subtitle, preferredTab) },
+                onLongPress = { onOpenInspector(target, task.title, subtitle, preferredTab) },
             )
         }
     }
@@ -151,24 +229,46 @@ internal fun LazyListScope.backlogSectionItems(
                 contentType = { _, _ -> "task_row" },
                 dividerIndent = 56.dp,
             ) { _, task ->
+                val stepCount = state.taskStepCounts[task.id.value] ?: 0
+                val stats = state.taskNextActionStats[task.id.value] ?: NextActionParentStats()
+                val preferredTab =
+                    if (stats.totalCount > 0 && stepCount == 0) {
+                        ItemInspectorTab.NEXT_ACTIONS
+                    } else {
+                        ItemInspectorTab.STEPS
+                    }
+                val target = StepTarget(StepTargetType.RESPONSIBILITY_TASK, task.id.value)
+                val subtitle = taskInspectorSubtitle(task)
                 TaskListRow(
                     task = task,
                     today = state.today,
                     showScheduleToday = false,
-                    stepCount = state.taskStepCounts[task.id.value] ?: 0,
+                    stepCount = stepCount,
+                    nextActionStats = stats,
                     onToggleComplete = {
                         onEvent(ResponsibilitiesEvent.SetTaskCompleted(task.id, completed = false))
                     },
                     onScheduleToday = {},
-                    onEdit = { onEvent(ResponsibilitiesEvent.OpenTaskEditor(task = task)) },
-                    onLongPress = {
-                        onOpenSteps(StepTarget(StepTargetType.RESPONSIBILITY_TASK, task.id.value), task.title)
-                    },
+                    onInspect = { onOpenInspector(target, task.title, subtitle, preferredTab) },
+                    onLongPress = { onOpenInspector(target, task.title, subtitle, preferredTab) },
                 )
             }
         }
     }
 }
+
+internal fun taskInspectorSubtitle(task: ResponsibilityTask): String? =
+    listOfNotNull(
+        task.category.title,
+        task.notes?.takeIf { it.isNotBlank() },
+    ).joinToString(" · ").takeIf { it.isNotBlank() }
+
+internal fun routineInspectorSubtitle(routine: ResponsibilityRoutine): String? =
+    listOfNotNull(
+        cadenceLabel(routine.cadence),
+        routine.category.title,
+        routine.notes?.takeIf { it.isNotBlank() },
+    ).joinToString(" · ").takeIf { it.isNotBlank() }
 
 @Composable
 internal fun SectionTopHeader(

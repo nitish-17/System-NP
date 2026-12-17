@@ -7,13 +7,14 @@ import com.np.process.domain.TimeProvider
 import com.np.process.domain.hobbies.HobbiesLoadState
 import com.np.process.domain.hobbies.HobbiesPolicies
 import com.np.process.domain.hobbies.HobbiesRepository
+import com.np.process.domain.hobbies.HobbyFocus
+import com.np.process.domain.hobbies.HobbyFocusId
+import com.np.process.domain.hobbies.HobbyFocusValidationResult
 import com.np.process.domain.hobbies.HobbyId
-import com.np.process.domain.hobbies.HobbyLesson
-import com.np.process.domain.hobbies.HobbyPracticeSession
 import com.np.process.domain.hobbies.HobbySection
 import com.np.process.domain.hobbies.HobbySectionValidationResult
-import com.np.process.domain.hobbies.LessonValidationResult
-import com.np.process.domain.hobbies.PracticeValidationResult
+import com.np.process.domain.nextactions.NextActionParentType
+import com.np.process.domain.nextactions.NextActionsRepository
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.MutableSharedFlow
 import kotlinx.coroutines.flow.MutableStateFlow
@@ -21,12 +22,13 @@ import kotlinx.coroutines.flow.SharingStarted
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asSharedFlow
 import kotlinx.coroutines.flow.combine
+import kotlinx.coroutines.flow.flowOf
 import kotlinx.coroutines.flow.stateIn
 import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.launch
 
 private data class EphemeralHobbiesState(
-    val completedExpandedByHobby: Map<HobbyId, Boolean> = emptyMap(),
+    val selectedFocusIds: Map<HobbyId, HobbyFocusId> = emptyMap(),
     val activeEditor: ActiveHobbyEditor? = null,
     val pendingDelete: PendingHobbyDelete? = null,
     val inlineErrorMessage: String? = null,
@@ -36,14 +38,23 @@ private data class EphemeralHobbiesState(
 class HobbiesViewModel(
     private val hobbiesRepository: HobbiesRepository,
     private val timeProvider: TimeProvider,
+    private val nextActionsRepository: NextActionsRepository? = null,
 ) : ViewModel() {
     private val ephemeralState = MutableStateFlow(EphemeralHobbiesState())
     private val _effects = MutableSharedFlow<HobbiesEffect>(extraBufferCapacity = 4)
 
     val effects: Flow<HobbiesEffect> = _effects.asSharedFlow()
 
+    private val hobbyNextActionsFlow =
+        nextActionsRepository?.observeItemsByParentType(NextActionParentType.HOBBY_FOCUS)
+            ?: flowOf(emptyMap())
+
     val uiState: StateFlow<HobbiesUiState> =
-        combine(hobbiesRepository.hobbiesState, ephemeralState) { loadState, local ->
+        combine(
+            hobbiesRepository.hobbiesState,
+            hobbyNextActionsFlow,
+            ephemeralState,
+        ) { loadState, focusNextActions, local ->
             val today = timeProvider.currentDate()
             when (loadState) {
                 HobbiesLoadState.Loading -> HobbiesUiState.Loading
@@ -52,9 +63,9 @@ class HobbiesViewModel(
                     val summary = loadState.summary
                     HobbiesUiState.Content(
                         sections = summary.sections,
-                        lessons = summary.lessons,
-                        practiceSessions = summary.practiceSessions,
-                        completedExpandedByHobby = local.completedExpandedByHobby,
+                        focuses = summary.focuses,
+                        selectedFocusIds = local.selectedFocusIds,
+                        focusNextActionsByFocusId = focusNextActions,
                         activeEditor = local.activeEditor,
                         pendingDelete = local.pendingDelete,
                         inlineErrorMessage = local.inlineErrorMessage,
@@ -82,52 +93,21 @@ class HobbiesViewModel(
                 ephemeralState.update { it.copy(pendingDelete = PendingHobbyDelete.Section(event.section)) }
             is HobbiesEvent.TogglePracticeDay ->
                 launchSimple { hobbiesRepository.togglePracticeDay(event.hobbyId, event.day) }
-            is HobbiesEvent.ToggleCompletedExpanded ->
+            is HobbiesEvent.OpenFocusEditor -> openFocusEditor(event.section, event.focus)
+            is HobbiesEvent.UpdateFocusName ->
+                updateEditor<ActiveHobbyEditor.FocusEditor> {
+                    it.copy(nameInput = event.input, nameError = null, saveError = null)
+                }
+            HobbiesEvent.SaveFocus -> saveFocus()
+            is HobbiesEvent.SelectFocus ->
                 ephemeralState.update { state ->
-                    val current = state.completedExpandedByHobby[event.hobbyId] == true
-                    state.copy(
-                        completedExpandedByHobby = state.completedExpandedByHobby + (event.hobbyId to !current),
-                    )
+                    state.copy(selectedFocusIds = state.selectedFocusIds + (event.hobbyId to event.focusId))
                 }
-            is HobbiesEvent.OpenLessonEditor -> openLessonEditor(event.section, event.lesson)
-            is HobbiesEvent.OpenPracticeEditor -> openPracticeEditor(event.section, event.session)
+            is HobbiesEvent.RequestDeleteFocus ->
+                ephemeralState.update {
+                    it.copy(pendingDelete = PendingHobbyDelete.Focus(event.focus, event.hobbyName))
+                }
             HobbiesEvent.CloseEditor -> ephemeralState.update { it.copy(activeEditor = null) }
-            is HobbiesEvent.UpdateLessonTitle ->
-                updateEditor<ActiveHobbyEditor.LessonEditor> {
-                    it.copy(titleInput = event.input, titleError = null, saveError = null)
-                }
-            is HobbiesEvent.UpdateLessonNotes ->
-                updateEditor<ActiveHobbyEditor.LessonEditor> {
-                    it.copy(notesInput = event.input, saveError = null)
-                }
-            HobbiesEvent.SaveLesson -> saveLesson()
-            is HobbiesEvent.MoveLessonUp ->
-                launchSimple { hobbiesRepository.moveLessonUp(event.hobbyId, event.id) }
-            is HobbiesEvent.MoveLessonDown ->
-                launchSimple { hobbiesRepository.moveLessonDown(event.hobbyId, event.id) }
-            is HobbiesEvent.CompleteAndAdvanceLesson ->
-                launchSimple { hobbiesRepository.completeAndAdvanceLesson(event.id, timeProvider.currentDate()) }
-            is HobbiesEvent.ReopenLesson ->
-                launchSimple { hobbiesRepository.reopenLesson(event.id) }
-            is HobbiesEvent.UpdatePracticeDate ->
-                updateEditor<ActiveHobbyEditor.PracticeEditor> { it.copy(date = event.date, saveError = null) }
-            is HobbiesEvent.UpdatePracticeDuration ->
-                updateEditor<ActiveHobbyEditor.PracticeEditor> {
-                    it.copy(durationInput = event.input, durationError = null, saveError = null)
-                }
-            is HobbiesEvent.UpdatePracticeLessonTitle ->
-                updateEditor<ActiveHobbyEditor.PracticeEditor> {
-                    it.copy(lessonTitleInput = event.input, saveError = null)
-                }
-            is HobbiesEvent.UpdatePracticeNotes ->
-                updateEditor<ActiveHobbyEditor.PracticeEditor> {
-                    it.copy(notesInput = event.input, saveError = null)
-                }
-            HobbiesEvent.SavePractice -> savePractice()
-            is HobbiesEvent.RequestDeleteLesson ->
-                ephemeralState.update { it.copy(pendingDelete = PendingHobbyDelete.Lesson(event.lesson)) }
-            is HobbiesEvent.RequestDeletePractice ->
-                ephemeralState.update { it.copy(pendingDelete = PendingHobbyDelete.Practice(event.session)) }
             HobbiesEvent.CancelDelete -> ephemeralState.update { it.copy(pendingDelete = null) }
             HobbiesEvent.ConfirmDelete -> confirmDelete()
         }
@@ -145,40 +125,18 @@ class HobbiesViewModel(
         }
     }
 
-    private fun openLessonEditor(
+    private fun openFocusEditor(
         section: HobbySection,
-        lesson: HobbyLesson?,
+        focus: HobbyFocus?,
     ) {
         ephemeralState.update {
             it.copy(
                 activeEditor =
-                    ActiveHobbyEditor.LessonEditor(
-                        lessonId = lesson?.id,
+                    ActiveHobbyEditor.FocusEditor(
+                        focusId = focus?.id,
                         hobbyId = section.id,
                         hobbyName = section.name,
-                        titleInput = lesson?.title.orEmpty(),
-                        notesInput = lesson?.notes.orEmpty(),
-                    ),
-            )
-        }
-    }
-
-    private fun openPracticeEditor(
-        section: HobbySection,
-        session: HobbyPracticeSession?,
-    ) {
-        val today = timeProvider.currentDate()
-        ephemeralState.update {
-            it.copy(
-                activeEditor =
-                    ActiveHobbyEditor.PracticeEditor(
-                        practiceId = session?.id,
-                        hobbyId = section.id,
-                        hobbyName = section.name,
-                        date = session?.date ?: today,
-                        durationInput = session?.durationMinutes?.value?.toString().orEmpty(),
-                        lessonTitleInput = session?.lessonTitle.orEmpty(),
-                        notesInput = session?.notes.orEmpty(),
+                        nameInput = focus?.name.orEmpty(),
                     ),
             )
         }
@@ -221,63 +179,54 @@ class HobbiesViewModel(
         }
     }
 
-    private fun saveLesson() {
-        val editor = ephemeralState.value.activeEditor as? ActiveHobbyEditor.LessonEditor ?: return
-        when (val result = HobbiesPolicies.validateLessonInput(editor.titleInput, editor.notesInput)) {
-            is LessonValidationResult.Invalid ->
-                updateEditor<ActiveHobbyEditor.LessonEditor> { it.copy(titleError = result.titleError) }
-            is LessonValidationResult.Valid ->
-                launchSave(
-                    start = { it.copy(activeEditor = editor.copy(isSaving = true, saveError = null)) },
-                    action = {
-                        hobbiesRepository.upsertLesson(
-                            id = editor.lessonId,
-                            hobbyId = editor.hobbyId,
-                            title = result.title,
-                            notes = result.notes,
-                        )
-                    },
-                    onFailure = {
-                        updateEditor<ActiveHobbyEditor.LessonEditor> {
-                            it.copy(isSaving = false, saveError = "Failed to save lesson. Try again.")
-                        }
-                    },
-                )
-        }
-    }
-
-    private fun savePractice() {
-        val editor = ephemeralState.value.activeEditor as? ActiveHobbyEditor.PracticeEditor ?: return
+    private fun saveFocus() {
+        val editor = ephemeralState.value.activeEditor as? ActiveHobbyEditor.FocusEditor ?: return
+        val existingFocuses = (uiState.value as? HobbiesUiState.Content)?.focuses.orEmpty()
         when (
             val result =
-                HobbiesPolicies.validatePracticeInput(
-                    date = editor.date,
-                    durationInput = editor.durationInput,
-                    lessonTitleInput = editor.lessonTitleInput,
-                    notesInput = editor.notesInput,
+                HobbiesPolicies.validateFocusName(
+                    nameInput = editor.nameInput,
+                    hobbyId = editor.hobbyId,
+                    hobbyName = editor.hobbyName,
+                    existingFocuses = existingFocuses,
+                    excludingId = editor.focusId,
                 )
         ) {
-            is PracticeValidationResult.Invalid ->
-                updateEditor<ActiveHobbyEditor.PracticeEditor> { it.copy(durationError = result.durationError) }
-            is PracticeValidationResult.Valid ->
-                launchSave(
-                    start = { it.copy(activeEditor = editor.copy(isSaving = true, saveError = null)) },
-                    action = {
-                        hobbiesRepository.upsertPracticeSession(
-                            id = editor.practiceId,
-                            hobbyId = editor.hobbyId,
-                            date = result.date,
-                            durationMinutes = result.durationMinutes,
-                            lessonTitle = result.lessonTitle,
-                            notes = result.notes,
-                        )
-                    },
-                    onFailure = {
-                        updateEditor<ActiveHobbyEditor.PracticeEditor> {
-                            it.copy(isSaving = false, saveError = "Failed to save practice session. Try again.")
-                        }
-                    },
-                )
+            is HobbyFocusValidationResult.Invalid ->
+                updateEditor<ActiveHobbyEditor.FocusEditor> { it.copy(nameError = result.nameError) }
+            is HobbyFocusValidationResult.Valid -> {
+                ephemeralState.update { it.copy(activeEditor = editor.copy(isSaving = true, saveError = null)) }
+                viewModelScope.launch {
+                    val editingId = editor.focusId
+                    if (editingId == null) {
+                        hobbiesRepository
+                            .createFocus(editor.hobbyId, result.name)
+                            .onSuccess { createdId ->
+                                ephemeralState.update { state ->
+                                    state.copy(
+                                        selectedFocusIds = state.selectedFocusIds + (editor.hobbyId to createdId),
+                                        activeEditor = null,
+                                        inlineErrorMessage = null,
+                                    )
+                                }
+                            }.onFailure {
+                                updateEditor<ActiveHobbyEditor.FocusEditor> {
+                                    it.copy(isSaving = false, saveError = "Failed to add focus. Try again.")
+                                }
+                            }
+                    } else {
+                        hobbiesRepository
+                            .renameFocus(editingId, result.name)
+                            .onSuccess {
+                                ephemeralState.update { it.copy(activeEditor = null, inlineErrorMessage = null) }
+                            }.onFailure {
+                                updateEditor<ActiveHobbyEditor.FocusEditor> {
+                                    it.copy(isSaving = false, saveError = "Failed to rename focus. Try again.")
+                                }
+                            }
+                    }
+                }
+            }
         }
     }
 
@@ -287,22 +236,8 @@ class HobbiesViewModel(
         launchSimple {
             when (target) {
                 is PendingHobbyDelete.Section -> hobbiesRepository.deleteHobbySection(target.section.id)
-                is PendingHobbyDelete.Lesson -> hobbiesRepository.deleteLesson(target.lesson.id)
-                is PendingHobbyDelete.Practice -> hobbiesRepository.deletePracticeSession(target.session.id)
+                is PendingHobbyDelete.Focus -> hobbiesRepository.deleteFocus(target.focus.id)
             }
-        }
-    }
-
-    private fun launchSave(
-        start: (EphemeralHobbiesState) -> EphemeralHobbiesState,
-        action: suspend () -> Result<Unit>,
-        onFailure: () -> Unit,
-    ) {
-        ephemeralState.update(start)
-        viewModelScope.launch {
-            action()
-                .onSuccess { ephemeralState.update { it.copy(activeEditor = null, inlineErrorMessage = null) } }
-                .onFailure { onFailure() }
         }
     }
 
@@ -324,12 +259,14 @@ class HobbiesViewModel(
     class Factory(
         private val hobbiesRepository: HobbiesRepository,
         private val timeProvider: TimeProvider,
+        private val nextActionsRepository: NextActionsRepository? = null,
     ) : ViewModelProvider.Factory {
         @Suppress("UNCHECKED_CAST")
         override fun <T : ViewModel> create(modelClass: Class<T>): T =
             HobbiesViewModel(
                 hobbiesRepository = hobbiesRepository,
                 timeProvider = timeProvider,
+                nextActionsRepository = nextActionsRepository,
             ) as T
     }
 }

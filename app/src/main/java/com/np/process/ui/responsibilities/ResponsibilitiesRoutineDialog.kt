@@ -74,38 +74,17 @@ internal fun RoutineEditorDialog(
                 ),
             modifier = Modifier.fillMaxWidth(),
         )
-        ProcessChipFlowRow(
-            label = "Cadence",
-            items = RoutineCadenceKind.entries,
-            selected = editor.cadenceKind,
-            itemLabel = { it.title },
-            onSelect = { onEvent(ResponsibilitiesEvent.UpdateRoutineCadenceKind(it)) },
+        RoutineCadenceFields(
+            cadenceKind = editor.cadenceKind,
+            selectedWeekdays = editor.selectedWeekdays,
+            intervalDaysInput = editor.intervalDaysInput,
+            cadenceError = editor.cadenceError,
+            intervalFocus = intervalFocus,
+            notesFocus = notesFocus,
+            onSelectCadenceKind = { onEvent(ResponsibilitiesEvent.UpdateRoutineCadenceKind(it)) },
+            onToggleWeekday = { onEvent(ResponsibilitiesEvent.ToggleRoutineWeekday(it)) },
+            onUpdateIntervalDays = { onEvent(ResponsibilitiesEvent.UpdateRoutineIntervalDays(it)) },
         )
-        when (editor.cadenceKind) {
-            RoutineCadenceKind.DAILY -> Unit
-            RoutineCadenceKind.WEEKDAYS ->
-                WeekdaySelectorRow(
-                    selectedWeekdays = editor.selectedWeekdays,
-                    onToggle = { onEvent(ResponsibilitiesEvent.ToggleRoutineWeekday(it)) },
-                )
-            RoutineCadenceKind.EVERY_N_DAYS ->
-                OutlinedTextField(
-                    value = editor.intervalDaysInput,
-                    onValueChange = { onEvent(ResponsibilitiesEvent.UpdateRoutineIntervalDays(it)) },
-                    label = { Text("Repeat every N days (2–365)") },
-                    keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number, imeAction = ImeAction.Next),
-                    keyboardActions = KeyboardActions(onNext = { notesFocus.requestFocus() }),
-                    singleLine = true,
-                    modifier = Modifier.fillMaxWidth().focusRequester(intervalFocus),
-                )
-        }
-        if (editor.cadenceError != null) {
-            Text(
-                text = editor.cadenceError,
-                style = MaterialTheme.typography.bodySmall,
-                color = ProcessTokens.colors.danger,
-            )
-        }
         ResponsibilityContextFields(
             categories = ResponsibilityCategory.routineCategories,
             selectedCategory = editor.category,
@@ -124,6 +103,52 @@ internal fun RoutineEditorDialog(
             keyboardOptions = KeyboardOptions(imeAction = ImeAction.Done),
             keyboardActions = KeyboardActions(onDone = { focusManager.clearFocus() }),
             modifier = Modifier.fillMaxWidth().focusRequester(notesFocus),
+        )
+    }
+}
+
+@Composable
+internal fun RoutineCadenceFields(
+    cadenceKind: RoutineCadenceKind,
+    selectedWeekdays: Set<DayOfWeek>,
+    intervalDaysInput: String,
+    cadenceError: String?,
+    intervalFocus: FocusRequester,
+    notesFocus: FocusRequester,
+    onSelectCadenceKind: (RoutineCadenceKind) -> Unit,
+    onToggleWeekday: (DayOfWeek) -> Unit,
+    onUpdateIntervalDays: (String) -> Unit,
+) {
+    ProcessChipFlowRow(
+        label = "Cadence",
+        items = RoutineCadenceKind.entries,
+        selected = cadenceKind,
+        itemLabel = { it.title },
+        onSelect = onSelectCadenceKind,
+    )
+    when (cadenceKind) {
+        RoutineCadenceKind.DAILY -> Unit
+        RoutineCadenceKind.WEEKDAYS ->
+            WeekdaySelectorRow(
+                selectedWeekdays = selectedWeekdays,
+                onToggle = onToggleWeekday,
+            )
+        RoutineCadenceKind.EVERY_N_DAYS ->
+            OutlinedTextField(
+                value = intervalDaysInput,
+                onValueChange = onUpdateIntervalDays,
+                label = { Text("Repeat every N days (2–365)") },
+                keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number, imeAction = ImeAction.Next),
+                keyboardActions = KeyboardActions(onNext = { notesFocus.requestFocus() }),
+                singleLine = true,
+                modifier = Modifier.fillMaxWidth().focusRequester(intervalFocus),
+            )
+    }
+    if (cadenceError != null) {
+        Text(
+            text = cadenceError,
+            style = MaterialTheme.typography.bodySmall,
+            color = ProcessTokens.colors.danger,
         )
     }
 }

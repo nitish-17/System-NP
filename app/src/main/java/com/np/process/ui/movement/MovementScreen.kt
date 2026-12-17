@@ -6,20 +6,24 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.Modifier
+import com.np.process.domain.movement.MovementFocus
 import com.np.process.domain.movement.MovementSection
 import com.np.process.domain.navigation.SectionId
 import com.np.process.ui.common.ProcessDatePickerDialog
 import com.np.process.ui.common.ProcessErrorState
 import com.np.process.ui.common.ProcessInlineErrorBanner
 import com.np.process.ui.common.ProcessLoadingState
+import com.np.process.ui.common.ProfileWeightContextBanner
 import com.np.process.ui.theme.ProcessSpacing
 
-// State: state/movement.md#4-screen-states
+// State: state/movement.md#4-ui-states
 @Composable
 fun MovementScreen(
     uiState: MovementUiState,
     activeSectionId: SectionId?,
     onEvent: (MovementEvent) -> Unit,
+    onSliceFocus: (MovementFocus) -> Unit = {},
+    onOpenPipeline: () -> Unit = {},
     modifier: Modifier = Modifier,
 ) {
     when (uiState) {
@@ -50,19 +54,37 @@ fun MovementScreen(
                     }
                 }
 
-                uiState.latestWeight?.let { weight ->
+                uiState.weightKg?.let { weight ->
                     item(key = "weight_context", contentType = "weight_context") {
-                        MovementWeightContextBanner(
-                            latestWeight = weight,
+                        ProfileWeightContextBanner(
+                            weightKg = weight,
                             modifier = Modifier.padding(bottom = ProcessSpacing.sectionGap),
                         )
                     }
                 }
 
                 when (activeSection) {
-                    MovementSection.RUNNING -> runningSectionItems(uiState, onEvent)
-                    MovementSection.STRENGTH -> strengthSectionItems(uiState, onEvent)
-                    MovementSection.MOBILITY -> mobilitySectionItems(uiState, onEvent)
+                    MovementSection.RUNNING ->
+                        runningSectionItems(
+                            state = uiState,
+                            onEvent = onEvent,
+                            onSliceFocus = onSliceFocus,
+                            onOpenPipeline = onOpenPipeline,
+                        )
+                    MovementSection.STRENGTH ->
+                        strengthSectionItems(
+                            state = uiState,
+                            onEvent = onEvent,
+                            onSliceFocus = onSliceFocus,
+                            onOpenPipeline = onOpenPipeline,
+                        )
+                    MovementSection.MOBILITY ->
+                        mobilitySectionItems(
+                            state = uiState,
+                            onEvent = onEvent,
+                            onSliceFocus = onSliceFocus,
+                            onOpenPipeline = onOpenPipeline,
+                        )
                 }
             }
 

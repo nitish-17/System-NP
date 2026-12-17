@@ -1,15 +1,6 @@
 package com.np.process.ui.mind
 
 import com.np.process.domain.TimeProvider
-import com.np.process.domain.me.EyePrescription
-import com.np.process.domain.me.EyesightSnapshotId
-import com.np.process.domain.me.MeLoadState
-import com.np.process.domain.me.MeRepository
-import com.np.process.domain.me.MeSummary
-import com.np.process.domain.me.ProfileBaseline
-import com.np.process.domain.me.WeightKg
-import com.np.process.domain.me.WeightSnapshot
-import com.np.process.domain.me.WeightSnapshotId
 import com.np.process.domain.mind.JournalEntry
 import com.np.process.domain.mind.JournalEntryId
 import com.np.process.domain.mind.MindLoadState
@@ -18,7 +9,6 @@ import com.np.process.domain.mind.MindRepository
 import com.np.process.domain.mind.MindSummary
 import com.np.process.domain.mind.PersonalPrinciple
 import com.np.process.domain.mind.PersonalPrincipleId
-import com.np.process.domain.mind.ReflectionExportWindow
 import com.np.process.domain.mind.WritingPiece
 import com.np.process.domain.mind.WritingPieceId
 import kotlinx.coroutines.Dispatchers
@@ -62,11 +52,10 @@ class MindViewModelTest {
     }
 
     @Test
-    fun crudReorderingAndExportToggles_workAcrossAllThreeSections() =
+    fun crudAndReordering_workAcrossAllThreeSections() =
         runTest {
             val mindRepo = FakeMindRepository()
-            val meRepo = FakeMeRepository(ProfileBaseline(focusNote = "Steady progress"))
-            val viewModel = MindViewModel(mindRepo, meRepo, TimeProvider(fixedClock))
+            val viewModel = MindViewModel(mindRepo, TimeProvider(fixedClock))
             backgroundScope.launch(UnconfinedTestDispatcher(testScheduler)) {
                 viewModel.uiState.collect {}
             }
@@ -100,25 +89,15 @@ class MindViewModelTest {
 
             val afterMove = viewModel.uiState.value as MindUiState.Content
             assertEquals(listOf("Second insight", "First insight"), afterMove.personalPrinciples.map { it.title })
-
-            // AI Reflection Export toggles
-            viewModel.onEvent(MindEvent.OpenExportDialog)
-            viewModel.onEvent(MindEvent.SelectExportWindow(ReflectionExportWindow.TODAY))
-            val exportAll = (viewModel.uiState.value as MindUiState.Content).exportDialog!!
-            assertTrue(exportAll.reportText.contains("Steady progress"))
-            assertTrue(exportAll.reportText.contains("Noticed early morning calm."))
-            assertTrue(exportAll.reportText.contains("## Momentum"))
-
-            viewModel.onEvent(MindEvent.ToggleExportWriting)
-            val exportNoWriting = (viewModel.uiState.value as MindUiState.Content).exportDialog!!
-            assertFalse(exportNoWriting.reportText.contains("## Momentum"))
+            assertEquals(1, afterMove.journalEntries.size)
+            assertEquals(1, afterMove.writingPieces.size)
         }
 
     @Test
     fun writeFailure_keepsJournalEditorOpenWithEnteredText() =
         runTest {
             val mindRepo = FakeMindRepository(failWrites = true)
-            val viewModel = MindViewModel(mindRepo, FakeMeRepository(), TimeProvider(fixedClock))
+            val viewModel = MindViewModel(mindRepo, TimeProvider(fixedClock))
             backgroundScope.launch(UnconfinedTestDispatcher(testScheduler)) {
                 viewModel.uiState.collect {}
             }
@@ -228,39 +207,5 @@ class MindViewModelTest {
             flow.value = MindLoadState.Loaded(current)
             return Result.success(Unit)
         }
-    }
-
-    private class FakeMeRepository(
-        baseline: ProfileBaseline = ProfileBaseline(),
-    ) : MeRepository {
-        private val stateFlow = MutableStateFlow<MeLoadState>(MeLoadState.Loaded(MeSummary(baseline = baseline)))
-
-        override val meState: Flow<MeLoadState> = stateFlow
-
-        override fun retryLoad() = Unit
-
-        override fun observeLatestWeight(): Flow<WeightSnapshot?> =
-            stateFlow.map { (it as? MeLoadState.Loaded)?.summary?.latestWeight }
-
-        override suspend fun saveProfileBaseline(baseline: ProfileBaseline): Result<Unit> = Result.success(Unit)
-
-        override suspend fun upsertWeightSnapshot(
-            id: WeightSnapshotId?,
-            weightKg: WeightKg,
-            date: LocalDate,
-            note: String?,
-        ): Result<Unit> = Result.success(Unit)
-
-        override suspend fun deleteWeightSnapshot(id: WeightSnapshotId): Result<Unit> = Result.success(Unit)
-
-        override suspend fun upsertEyesightSnapshot(
-            id: EyesightSnapshotId?,
-            date: LocalDate,
-            leftEye: EyePrescription,
-            rightEye: EyePrescription,
-            note: String?,
-        ): Result<Unit> = Result.success(Unit)
-
-        override suspend fun deleteEyesightSnapshot(id: EyesightSnapshotId): Result<Unit> = Result.success(Unit)
     }
 }

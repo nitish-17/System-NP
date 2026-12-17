@@ -50,7 +50,7 @@ class ResponsibilitiesPoliciesTest {
                 cadenceKind = RoutineCadenceKind.WEEKDAYS,
                 selectedWeekdays = emptySet(),
                 intervalDaysInput = "",
-                category = ResponsibilityCategory.HOME,
+                category = ResponsibilityCategory.PERSONAL,
                 timeBlock = TimeBlock.ANYTIME,
                 energyLevel = EnergyLevel.LOW,
                 notesInput = "",
@@ -76,7 +76,7 @@ class ResponsibilitiesPoliciesTest {
                 cadenceKind = RoutineCadenceKind.EVERY_N_DAYS,
                 selectedWeekdays = emptySet(),
                 intervalDaysInput = " 4 ",
-                category = ResponsibilityCategory.HOME,
+                category = ResponsibilityCategory.PERSONAL,
                 timeBlock = TimeBlock.MORNING,
                 energyLevel = EnergyLevel.LOW,
                 notesInput = "  Whites + darks ",
@@ -85,7 +85,7 @@ class ResponsibilitiesPoliciesTest {
             RoutineValidationResult.Valid(
                 title = "Laundry",
                 cadence = RoutineCadence.EveryNDays(RepeatIntervalDays(4)),
-                category = ResponsibilityCategory.HOME,
+                category = ResponsibilityCategory.PERSONAL,
                 timeBlock = TimeBlock.MORNING,
                 energyLevel = EnergyLevel.LOW,
                 notes = "Whites + darks",
@@ -106,7 +106,7 @@ class ResponsibilitiesPoliciesTest {
                 id = RoutineId(1),
                 title = "Meditation",
                 cadence = RoutineCadence.Daily,
-                category = ResponsibilityCategory.RECOVERY,
+                category = ResponsibilityCategory.OTHER,
                 timeBlock = TimeBlock.MORNING,
                 energyLevel = EnergyLevel.LOW,
                 notes = null,
@@ -186,7 +186,7 @@ class ResponsibilitiesPoliciesTest {
                     id = TaskId(4),
                     title = "Done task",
                     dueDate = today,
-                    category = ResponsibilityCategory.HOME,
+                    category = ResponsibilityCategory.PERSONAL,
                     timeBlock = TimeBlock.ANYTIME,
                     energyLevel = EnergyLevel.ANY,
                     notes = null,
@@ -210,59 +210,52 @@ class ResponsibilitiesPoliciesTest {
             listOf("Overdue review", "Evening errand", "Future backlog"),
             ResponsibilitiesPolicies.activeBacklogTasks(tasks).map { it.title },
         )
+        assertEquals(
+            listOf("Overdue review", "Future backlog"),
+            ResponsibilitiesPolicies.activeBacklogTasks(tasks, categoryFilter = ResponsibilityCategory.WORK).map { it.title },
+        )
+        assertEquals(
+            listOf("Evening errand"),
+            ResponsibilitiesPolicies.todayActiveTasks(tasks, today, categoryFilter = ResponsibilityCategory.ERRANDS).map { it.title },
+        )
+        assertEquals(
+            ResponsibilityCategory.OTHER,
+            ResponsibilityCategory.fromPersistedName("RECOVERY", ResponsibilityCategory.PERSONAL),
+        )
+        assertEquals(
+            ResponsibilityCategory.PERSONAL,
+            ResponsibilityCategory.fromPersistedName("HOME", ResponsibilityCategory.WORK),
+        )
+        assertEquals("Personal", ResponsibilityCategory.PERSONAL.title)
+        assertEquals(
+            ResponsibilityCategory.entries,
+            ResponsibilityCategory.routineCategories,
+        )
+        assertEquals(
+            ResponsibilityCategory.entries,
+            ResponsibilityCategory.taskCategories,
+        )
     }
 
     @Test
     fun promotionPrefill_splitsMultilineScratchpadAndIncludesStepParentContext() {
-        val today = LocalDate.of(2026, 12, 15)
-        val entryMillis = Instant.parse("2026-12-13T18:30:00Z").toEpochMilli()
-        val entryDate = LocalDate.of(2026, 12, 13)
-
-        val completedPrefill =
-            ResponsibilitiesPolicies.prefillTaskFromScratchpad(
+        val scratchpadPrefill =
+            ResponsibilitiesPolicies.prefillPromotionFromScratchpad(
                 text = "  File tax docs\nInclude bank PDF\nCall CA  ",
-                createdAtEpochMillis = entryMillis,
-                zoneId = ZoneOffset.UTC,
-                today = today,
-                destination = TaskPromotionDestination.COMPLETED_TASK,
             )
-        assertEquals("File tax docs", completedPrefill.title)
-        assertEquals("Include bank PDF\nCall CA", completedPrefill.notes)
-        assertEquals(entryDate, completedPrefill.completionDate)
-        assertEquals(entryMillis, completedPrefill.sourceCreationMillis)
+        assertEquals("File tax docs", scratchpadPrefill.title)
+        assertEquals("Include bank PDF\nCall CA", scratchpadPrefill.notes)
 
-        val activeFromScratchpad =
-            ResponsibilitiesPolicies.prefillTaskFromScratchpad(
-                text = "Buy filter",
-                createdAtEpochMillis = entryMillis,
-                zoneId = ZoneOffset.UTC,
-                today = today,
-                destination = TaskPromotionDestination.ACTIVE_TASK,
-            )
-        assertEquals("Buy filter", activeFromScratchpad.title)
-        assertEquals("", activeFromScratchpad.notes)
-        assertEquals(today, activeFromScratchpad.dueDate)
-        assertEquals(null, activeFromScratchpad.completionDate)
+        val singleLinePrefill = ResponsibilitiesPolicies.prefillPromotionFromScratchpad("Buy filter")
+        assertEquals("Buy filter", singleLinePrefill.title)
+        assertEquals("", singleLinePrefill.notes)
 
-        val activeFromStep =
-            ResponsibilitiesPolicies.prefillTaskFromStep(
-                stepText = "Call dentist",
+        val stepPrefill =
+            ResponsibilitiesPolicies.prefillPromotionFromStep(
+                stepText = "Call dentist\nBring insurance card",
                 parentTitle = "Health checkup",
-                today = today,
-                destination = TaskPromotionDestination.ACTIVE_TASK,
             )
-        assertEquals("Call dentist", activeFromStep.title)
-        assertEquals("From: Health checkup", activeFromStep.notes)
-        assertEquals(today, activeFromStep.dueDate)
-        assertEquals(null, activeFromStep.completionDate)
-
-        val completedFromStep =
-            ResponsibilitiesPolicies.prefillTaskFromStep(
-                stepText = "Confirm slot",
-                parentTitle = "Health checkup",
-                today = today,
-                destination = TaskPromotionDestination.COMPLETED_TASK,
-            )
-        assertEquals(today, completedFromStep.completionDate)
+        assertEquals("Call dentist", stepPrefill.title)
+        assertEquals("From: Health checkup\n\nBring insurance card", stepPrefill.notes)
     }
 }

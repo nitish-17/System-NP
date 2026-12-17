@@ -155,6 +155,13 @@ fun SettingsScreen(
             )
         }
 
+        ProfileSection(
+            profileBaseline = uiState.profileBaseline,
+            today = uiState.today,
+            isBusy = uiState.isBusy,
+            onEdit = { onEvent(SettingsEvent.OpenProfileDialog) },
+        )
+
         AppearanceSection(
             themeMode = themeMode,
             onSelectThemeMode = onSelectThemeMode,
@@ -257,6 +264,17 @@ fun SettingsScreen(
                         modifier = Modifier.fillMaxWidth(),
                     )
                 },
+            )
+        }
+        is SettingsDialog.EditProfile -> {
+            ProfileEditorDialog(
+                dialog = dialog,
+                today = uiState.today,
+                onDobChange = { onEvent(SettingsEvent.UpdateProfileDob(it)) },
+                onLifeExpectancyChange = { onEvent(SettingsEvent.UpdateProfileLifeExpectancy(it)) },
+                onWeightChange = { onEvent(SettingsEvent.UpdateProfileWeight(it)) },
+                onConfirm = { onEvent(SettingsEvent.SaveProfile) },
+                onDismiss = { onEvent(SettingsEvent.DismissDialog) },
             )
         }
         null -> Unit

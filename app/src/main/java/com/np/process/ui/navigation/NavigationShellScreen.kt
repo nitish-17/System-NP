@@ -1,14 +1,11 @@
 package com.np.process.ui.navigation
 
 import androidx.activity.compose.BackHandler
-import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.interaction.MutableInteractionSource
-import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
-import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.consumeWindowInsets
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
@@ -18,31 +15,34 @@ import androidx.compose.foundation.lazy.LazyListState
 import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Scaffold
-import androidx.compose.material3.Surface
-import androidx.compose.material3.Text
-import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.remember
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
-import androidx.compose.ui.text.font.FontWeight
-import androidx.compose.ui.text.style.TextOverflow
-import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
-import com.np.process.domain.xp.XpRewardEvent
+import com.np.process.domain.navigation.ScreenRegistry
+import com.np.process.domain.responsibilities.RoutineId
+import com.np.process.domain.responsibilities.TaskId
+import com.np.process.domain.scratchpad.ScratchpadEntryId
+import com.np.process.domain.steps.StepTargetType
 import com.np.process.ui.common.ProcessErrorState
 import com.np.process.ui.common.ProcessInlineErrorBanner
 import com.np.process.ui.common.ProcessLoadingState
 import com.np.process.ui.dashboard.DashboardEvent
 import com.np.process.ui.dashboard.DashboardHistoryOverlay
 import com.np.process.ui.dashboard.DashboardHistoryUiState
+import com.np.process.ui.nextactions.NextActionSliceDialog
+import com.np.process.ui.nextactions.NextActionsEvent
+import com.np.process.ui.responsibilities.ResponsibilitiesEvent
+import com.np.process.ui.responsibilities.ResponsibilitiesUiState
+import com.np.process.ui.scratchpad.ScratchpadEvent
+import com.np.process.ui.scratchpad.ScratchpadUiState
 import com.np.process.ui.steps.StepsOverlay
 import com.np.process.ui.steps.StepsOverlayEvent
 import com.np.process.ui.steps.StepsOverlayUiState
 import com.np.process.ui.theme.ProcessSpacing
-import com.np.process.ui.theme.ProcessTokens
 
 // State: state/navigation-shell.md#2-navigation-elements
 @Composable
@@ -93,6 +93,7 @@ private fun NavigationShellContent(
     val openSteps = stepsState as? StepsOverlayUiState.Open
     val historyState by features.dashboard.historyUiState.collectAsStateWithLifecycle()
     val openHistory = historyState as? DashboardHistoryUiState.Open
+    val sliceDialogState by features.nextActions.sliceDialogState.collectAsStateWithLifecycle()
 
     Box(modifier = modifier.fillMaxSize()) {
         Scaffold(
@@ -140,9 +141,9 @@ private fun NavigationShellContent(
                         screensListState = screensListState,
                     )
                     if (openSteps == null) {
-                        state.activeXpReward?.let { reward ->
+                        state.activeXpBanner?.let { banner ->
                             XpRewardBanner(
-                                reward = reward,
+                                banner = banner,
                                 onDismiss = { onEvent(ShellEvent.DismissXpReward) },
                                 modifier = Modifier.align(Alignment.TopCenter),
                             )
@@ -194,61 +195,63 @@ private fun NavigationShellContent(
                 StepsOverlay(
                     state = openSteps,
                     onEvent = features.steps::onEvent,
+                    onSliceAction = { prefill, parentRef, parentTitle ->
+                        features.nextActions.onEvent(
+                            NextActionsEvent.OpenSliceDialog(
+                                actionPrefill = prefill,
+                                parent = parentRef,
+                                parentTitle = parentTitle,
+                            ),
+                        )
+                    },
+                    onEditParent = { target ->
+                        features.steps.onEvent(StepsOverlayEvent.Close)
+                        when (target.type) {
+                            StepTargetType.RESPONSIBILITY_TASK -> {
+                                val respState = features.responsibilities.uiState.value as? ResponsibilitiesUiState.Content
+                                respState?.tasks?.firstOrNull { it.id == TaskId(target.targetId) }?.let { task ->
+                                    features.responsibilities.onEvent(ResponsibilitiesEvent.OpenTaskEditor(task = task))
+                                }
+                            }
+                            StepTargetType.RESPONSIBILITY_ROUTINE -> {
+                                val respState = features.responsibilities.uiState.value as? ResponsibilitiesUiState.Content
+                                respState?.routines?.firstOrNull { it.id == RoutineId(target.targetId) }?.let { routine ->
+                                    features.responsibilities.onEvent(ResponsibilitiesEvent.OpenRoutineEditor(routine = routine))
+                                }
+                            }
+                            StepTargetType.SCRATCHPAD_ENTRY -> {
+                                val scratchState = features.scratchpad.uiState.value as? ScratchpadUiState.Content
+                                scratchState?.entries?.firstOrNull { it.id == ScratchpadEntryId(target.targetId) }?.let { entry ->
+                                    features.scratchpad.onEvent(ScratchpadEvent.OpenEditEntry(entry))
+                                }
+                            }
+                        }
+                    },
+                    onOpenPipeline = {
+                        features.steps.onEvent(StepsOverlayEvent.Close)
+                        onEvent(
+                            ShellEvent.SelectScreenSection(
+                                screenId = ScreenRegistry.NEXT_ACTIONS,
+                                sectionId = ScreenRegistry.NEXT_ACTIONS_SECTION_PIPELINE,
+                            ),
+                        )
+                    },
                 )
-                state.activeXpReward?.let { reward ->
+                state.activeXpBanner?.let { banner ->
                     XpRewardBanner(
-                        reward = reward,
+                        banner = banner,
                         onDismiss = { onEvent(ShellEvent.DismissXpReward) },
                         modifier = Modifier.align(Alignment.TopCenter).statusBarsPadding(),
                     )
                 }
             }
         }
-    }
-}
 
-@Composable
-private fun XpRewardBanner(
-    reward: XpRewardEvent,
-    onDismiss: () -> Unit,
-    modifier: Modifier = Modifier,
-) {
-    val label =
-        if (reward.leveledUp) {
-            "+${reward.xpEarned} XP · Leveled Up! Level ${reward.newLevel}"
-        } else {
-            "+${reward.xpEarned} XP · ${reward.activityLabel}"
-        }
-    val semantic = ProcessTokens.colors
-    Surface(
-        modifier =
-            modifier
-                .fillMaxWidth()
-                .padding(horizontal = ProcessSpacing.md, vertical = ProcessSpacing.sm),
-        shape = MaterialTheme.shapes.medium,
-        color = semantic.infoContainer,
-        border = BorderStroke(ProcessSpacing.strokeThin, MaterialTheme.colorScheme.primary.copy(alpha = 0.28f)),
-        shadowElevation = 2.dp,
-    ) {
-        Row(
-            modifier =
-                Modifier
-                    .fillMaxWidth()
-                    .padding(start = ProcessSpacing.md, end = ProcessSpacing.xs, top = 4.dp, bottom = 4.dp),
-            verticalAlignment = Alignment.CenterVertically,
-            horizontalArrangement = Arrangement.spacedBy(ProcessSpacing.sm),
-        ) {
-            Text(
-                text = label,
-                style = ProcessTokens.textStyles.labelTabular.copy(fontWeight = FontWeight.SemiBold),
-                color = semantic.onInfoContainer,
-                maxLines = 2,
-                overflow = TextOverflow.Ellipsis,
-                modifier = Modifier.weight(1f),
+        sliceDialogState?.let { sliceDialog ->
+            NextActionSliceDialog(
+                state = sliceDialog,
+                onEvent = features.nextActions::onEvent,
             )
-            TextButton(onClick = onDismiss) {
-                Text("Dismiss", color = semantic.onInfoContainer)
-            }
         }
     }
 }

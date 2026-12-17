@@ -2,10 +2,14 @@ package com.np.process.ui.settings
 
 import com.np.process.domain.backup.AppBackupPayload
 import com.np.process.domain.backup.BackupSummary
+import com.np.process.domain.settings.ProfileBaseline
+import java.time.LocalDate
 
 // State: state/settings.md#3-screen-states
 data class SettingsUiState(
     val currentLevel: Int = 1,
+    val profileBaseline: ProfileBaseline = ProfileBaseline(),
+    val today: LocalDate = LocalDate.now(),
     val isBusy: Boolean = false,
     val activeDialog: SettingsDialog? = null,
     val statusMessage: String? = null,
@@ -27,6 +31,17 @@ sealed interface SettingsDialog {
         val levelInput: String,
         val confirmationInput: String = "",
         val levelError: String? = null,
+    ) : SettingsDialog
+
+    data class EditProfile(
+        val dateOfBirth: LocalDate? = null,
+        val lifeExpectancyInput: String = "",
+        val weightInput: String = "",
+        val dateOfBirthError: String? = null,
+        val lifeExpectancyError: String? = null,
+        val weightError: String? = null,
+        val saveError: String? = null,
+        val isSaving: Boolean = false,
     ) : SettingsDialog
 }
 
@@ -76,6 +91,22 @@ sealed interface SettingsEvent {
     ) : SettingsEvent
 
     data object ConfirmSetLevel : SettingsEvent
+
+    data object OpenProfileDialog : SettingsEvent
+
+    data class UpdateProfileDob(
+        val dateOfBirth: LocalDate?,
+    ) : SettingsEvent
+
+    data class UpdateProfileLifeExpectancy(
+        val input: String,
+    ) : SettingsEvent
+
+    data class UpdateProfileWeight(
+        val input: String,
+    ) : SettingsEvent
+
+    data object SaveProfile : SettingsEvent
 
     data object DismissDialog : SettingsEvent
 

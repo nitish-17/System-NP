@@ -22,13 +22,14 @@ import androidx.compose.ui.draw.clip
 import androidx.compose.ui.text.style.TextDecoration
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
+import com.np.process.domain.nextactions.NextActionParentStats
+import com.np.process.domain.nextactions.NextActionsPolicies
 import com.np.process.domain.responsibilities.EnergyLevel
 import com.np.process.domain.responsibilities.ResponsibilityCategory
 import com.np.process.domain.responsibilities.ResponsibilityRoutine
 import com.np.process.domain.responsibilities.ResponsibilityTask
 import com.np.process.domain.responsibilities.RoutineCadence
 import com.np.process.domain.responsibilities.TimeBlock
-import com.np.process.domain.steps.StepsPolicies
 import com.np.process.ui.common.ProcessCheckbox
 import com.np.process.ui.common.ProcessEmptyState
 import com.np.process.ui.common.ProcessStatusPill
@@ -46,9 +47,10 @@ internal fun TaskListRow(
     today: LocalDate,
     showScheduleToday: Boolean,
     stepCount: Int = 0,
+    nextActionStats: NextActionParentStats = NextActionParentStats(),
     onToggleComplete: () -> Unit,
     onScheduleToday: () -> Unit,
-    onEdit: () -> Unit,
+    onInspect: () -> Unit,
     onLongPress: () -> Unit = {},
 ) {
     val canScheduleToday = showScheduleToday && !task.isCompleted && task.dueDate != today
@@ -59,7 +61,7 @@ internal fun TaskListRow(
         isCircularCheckbox = true,
         checkboxDescription = if (task.isCompleted) "Mark ${task.title} incomplete" else "Complete ${task.title}",
         onToggleComplete = onToggleComplete,
-        onEdit = onEdit,
+        onInspect = onInspect,
         onLongPress = onLongPress,
         pills = {
             if (!task.isCompleted && task.dueDate != null) {
@@ -77,11 +79,18 @@ internal fun TaskListRow(
                         )
                 }
             }
-            if (stepCount > 0) {
-                ProcessStatusPill(
-                    text = StepsPolicies.formatStepCountLabel(stepCount),
-                    tone = ProcessTone.Neutral,
-                )
+            NextActionsPolicies.formatParentIndicatorLabel(stepCount, nextActionStats)?.let { label ->
+                Box(
+                    modifier =
+                        Modifier
+                            .clip(RoundedCornerShape(6.dp))
+                            .clickable(onClick = onLongPress),
+                ) {
+                    ProcessStatusPill(
+                        text = "$label ›",
+                        tone = if (nextActionStats.queuedCount > 0) ProcessTone.Accent else ProcessTone.Neutral,
+                    )
+                }
             }
             ContextStatusPills(
                 category = task.category,
@@ -114,8 +123,9 @@ internal fun RoutineListRow(
     isCompletedToday: Boolean,
     showCadenceInMeta: Boolean,
     stepCount: Int = 0,
+    nextActionStats: NextActionParentStats = NextActionParentStats(),
     onToggleCompleteToday: () -> Unit,
-    onEdit: () -> Unit,
+    onInspect: () -> Unit,
     onLongPress: () -> Unit = {},
 ) {
     ResponsibilityListRow(
@@ -126,7 +136,7 @@ internal fun RoutineListRow(
         checkboxDescription =
             if (isCompletedToday) "Undo ${routine.title} for today" else "Complete ${routine.title} for today",
         onToggleComplete = onToggleCompleteToday,
-        onEdit = onEdit,
+        onInspect = onInspect,
         onLongPress = onLongPress,
         pills = {
             if (showCadenceInMeta) {
@@ -135,11 +145,18 @@ internal fun RoutineListRow(
                     tone = ProcessTone.Accent,
                 )
             }
-            if (stepCount > 0) {
-                ProcessStatusPill(
-                    text = StepsPolicies.formatStepCountLabel(stepCount),
-                    tone = ProcessTone.Neutral,
-                )
+            NextActionsPolicies.formatParentIndicatorLabel(stepCount, nextActionStats)?.let { label ->
+                Box(
+                    modifier =
+                        Modifier
+                            .clip(RoundedCornerShape(6.dp))
+                            .clickable(onClick = onLongPress),
+                ) {
+                    ProcessStatusPill(
+                        text = "$label ›",
+                        tone = if (nextActionStats.queuedCount > 0) ProcessTone.Accent else ProcessTone.Neutral,
+                    )
+                }
             }
             ContextStatusPills(
                 category = routine.category,
@@ -159,7 +176,7 @@ private fun ResponsibilityListRow(
     isCircularCheckbox: Boolean,
     checkboxDescription: String,
     onToggleComplete: () -> Unit,
-    onEdit: () -> Unit,
+    onInspect: () -> Unit,
     onLongPress: () -> Unit,
     pills: @Composable FlowRowScope.() -> Unit,
     trailing: (@Composable () -> Unit)? = null,
@@ -169,7 +186,7 @@ private fun ResponsibilityListRow(
             Modifier
                 .fillMaxWidth()
                 .combinedClickable(
-                    onClick = onEdit,
+                    onClick = onInspect,
                     onLongClick = onLongPress,
                 ).padding(
                     start = 6.dp,

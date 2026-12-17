@@ -5,6 +5,8 @@ import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.ExperimentalLayoutApi
+import androidx.compose.foundation.layout.FlowRow
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxSize
@@ -22,7 +24,6 @@ import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
@@ -31,6 +32,7 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableIntStateOf
+import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
@@ -45,18 +47,29 @@ import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.np.process.R
+import com.np.process.domain.nextactions.NextActionItem
+import com.np.process.domain.nextactions.NextActionParentRef
+import com.np.process.domain.nextactions.NextActionsParentLoadState
+import com.np.process.domain.nextactions.NextActionsPolicies
 import com.np.process.domain.steps.ItemStep
 import com.np.process.domain.steps.ItemStepMode
+import com.np.process.domain.steps.StepTarget
 import com.np.process.domain.steps.StepsLoadState
 import com.np.process.domain.steps.StepsPolicies
+import com.np.process.ui.common.FocusTabStrip
 import com.np.process.ui.common.ProcessCheckbox
+import com.np.process.ui.common.ProcessChip
 import com.np.process.ui.common.ProcessClearDeleteDialog
+import com.np.process.ui.common.ProcessEmptyState
 import com.np.process.ui.common.ProcessErrorState
 import com.np.process.ui.common.ProcessFormDialog
 import com.np.process.ui.common.ProcessInlineErrorBanner
 import com.np.process.ui.common.ProcessLoadingState
 import com.np.process.ui.common.ProcessPaperInputBar
 import com.np.process.ui.common.ProcessPaperTopBar
+import com.np.process.ui.common.ProcessStatusPill
+import com.np.process.ui.common.ProcessTone
+import com.np.process.ui.common.formatShortDate
 import com.np.process.ui.responsibilities.TaskPromotionDialogHost
 import com.np.process.ui.theme.ProcessSpacing
 import com.np.process.ui.theme.ProcessTokens
@@ -68,6 +81,9 @@ fun StepsOverlay(
     state: StepsOverlayUiState.Open,
     onEvent: (StepsOverlayEvent) -> Unit,
     modifier: Modifier = Modifier,
+    onSliceAction: (String, NextActionParentRef, String) -> Unit = { _, _, _ -> },
+    onEditParent: (StepTarget) -> Unit = {},
+    onOpenPipeline: () -> Unit = {},
 ) {
     Surface(
         modifier = modifier.fillMaxSize(),
@@ -83,22 +99,45 @@ fun StepsOverlay(
         ) {
             StepsOverlayHeader(
                 title = state.title,
+                subtitle = state.subtitle,
+                canEditParent = state.canEditParent,
+                onEditParent = { onEditParent(state.target) },
+                onSlice = { onSliceAction("", state.target.toNextActionParentRef(), state.title) },
                 onClose = { onEvent(StepsOverlayEvent.Close) },
             )
+            InspectorTabBar(
+                activeTab = state.activeTab,
+                stepsCount = state.steps.size,
+                nextActionsCount = state.nextActions.queued.size + state.nextActions.completed.size,
+                onSelectTab = { tab -> onEvent(StepsOverlayEvent.SelectTab(tab)) },
+            )
 
-            when (val loadState = state.loadState) {
-                StepsLoadState.Loading -> ProcessLoadingState(modifier = Modifier.weight(1f))
-                is StepsLoadState.Error ->
-                    ProcessErrorState(
-                        message = loadState.message,
-                        onRetry = { onEvent(StepsOverlayEvent.RetryLoad) },
-                        modifier = Modifier.weight(1f),
-                    )
-                is StepsLoadState.Loaded -> {
-                    StepsOverlayLoadedBody(
+            when (state.activeTab) {
+                ItemInspectorTab.STEPS -> {
+                    when (val loadState = state.loadState) {
+                        StepsLoadState.Loading -> ProcessLoadingState(modifier = Modifier.weight(1f))
+                        is StepsLoadState.Error ->
+                            ProcessErrorState(
+                                message = loadState.message,
+                                onRetry = { onEvent(StepsOverlayEvent.RetryLoad) },
+                                modifier = Modifier.weight(1f),
+                            )
+                        is StepsLoadState.Loaded -> {
+                            StepsOverlayLoadedBody(
+                                state = state,
+                                steps = loadState.steps,
+                                onEvent = onEvent,
+                                modifier = Modifier.weight(1f),
+                            )
+                        }
+                    }
+                }
+                ItemInspectorTab.NEXT_ACTIONS -> {
+                    InspectorNextActionsTabBody(
                         state = state,
-                        steps = loadState.steps,
-                        onEvent = onEvent,
+                        onSlice = { onSliceAction("", state.target.toNextActionParentRef(), state.title) },
+                        onOpenPipeline = onOpenPipeline,
+                        onRetry = { onEvent(StepsOverlayEvent.RetryNextActionsLoad) },
                         modifier = Modifier.weight(1f),
                     )
                 }
@@ -107,15 +146,23 @@ fun StepsOverlay(
     }
 
     state.editingStep?.let { editor ->
-        StepEditDialog(editor = editor, onEvent = onEvent)
+        StepEditDialog(
+            editor = editor,
+            onSliceStep = { stepText ->
+                onEvent(StepsOverlayEvent.CloseEditStep)
+                onSliceAction(stepText, state.target.toNextActionParentRef(), state.title)
+            },
+            onEvent = onEvent,
+        )
     }
 
     state.promotionDialog?.let { promotion ->
         TaskPromotionDialogHost(
             state = promotion,
             onSelectDestination = { dest -> onEvent(StepsOverlayEvent.SelectLogDestination(dest)) },
-            onUpdateForm = { transform -> onEvent(StepsOverlayEvent.UpdatePromotionForm(transform)) },
-            onSaveTask = { onEvent(StepsOverlayEvent.SavePromotionTask) },
+            onUpdateTaskForm = { transform -> onEvent(StepsOverlayEvent.UpdatePromotionTaskForm(transform)) },
+            onUpdateRoutineForm = { transform -> onEvent(StepsOverlayEvent.UpdatePromotionRoutineForm(transform)) },
+            onSavePromotion = { onEvent(StepsOverlayEvent.SavePromotion) },
             onDismiss = { onEvent(StepsOverlayEvent.ClosePromotionDialog) },
         )
     }
@@ -141,6 +188,10 @@ fun StepsOverlay(
 @Composable
 private fun StepsOverlayHeader(
     title: String,
+    subtitle: String?,
+    canEditParent: Boolean,
+    onEditParent: () -> Unit,
+    onSlice: () -> Unit,
     onClose: () -> Unit,
 ) {
     Column(modifier = Modifier.fillMaxWidth().background(MaterialTheme.colorScheme.surface)) {
@@ -150,17 +201,46 @@ private fun StepsOverlayHeader(
                     .fillMaxWidth()
                     .padding(start = ProcessSpacing.screenHorizontal, end = ProcessSpacing.xs, top = 6.dp, bottom = 6.dp),
             verticalAlignment = Alignment.CenterVertically,
-            horizontalArrangement = Arrangement.spacedBy(ProcessSpacing.sm),
+            horizontalArrangement = Arrangement.spacedBy(ProcessSpacing.xs),
         ) {
-            Text(
-                text = title,
-                style = MaterialTheme.typography.titleMedium,
-                color = MaterialTheme.colorScheme.onSurface,
-                maxLines = 2,
-                overflow = TextOverflow.Ellipsis,
+            Column(
                 modifier = Modifier.weight(1f),
+                verticalArrangement = Arrangement.spacedBy(2.dp),
+            ) {
+                Text(
+                    text = title,
+                    style = MaterialTheme.typography.titleMedium,
+                    color = MaterialTheme.colorScheme.onSurface,
+                    maxLines = 2,
+                    overflow = TextOverflow.Ellipsis,
+                )
+                if (!subtitle.isNullOrBlank()) {
+                    Text(
+                        text = subtitle,
+                        style = MaterialTheme.typography.bodySmall,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                        maxLines = 2,
+                        overflow = TextOverflow.Ellipsis,
+                    )
+                }
+            }
+            if (canEditParent) {
+                TextButton(
+                    onClick = onEditParent,
+                    contentPadding = PaddingValues(horizontal = 8.dp, vertical = 4.dp),
+                ) {
+                    Text("Edit")
+                }
+            }
+            ProcessChip(
+                label = "+ Slice",
+                selected = true,
+                onClick = onSlice,
             )
-            TextButton(onClick = onClose) {
+            TextButton(
+                onClick = onClose,
+                contentPadding = PaddingValues(horizontal = 8.dp, vertical = 4.dp),
+            ) {
                 Text("Close")
             }
         }
@@ -168,6 +248,205 @@ private fun StepsOverlayHeader(
             thickness = ProcessSpacing.hairline,
             color = ProcessTokens.colors.hairlineDivider,
         )
+    }
+}
+
+@Composable
+private fun InspectorTabBar(
+    activeTab: ItemInspectorTab,
+    stepsCount: Int,
+    nextActionsCount: Int,
+    onSelectTab: (ItemInspectorTab) -> Unit,
+) {
+    FocusTabStrip(
+        focuses = listOf(ItemInspectorTab.STEPS, ItemInspectorTab.NEXT_ACTIONS),
+        activeFocusId = activeTab.ordinal.toLong(),
+        focusIdOf = { it.ordinal.toLong() },
+        focusNameOf = { tab ->
+            when (tab) {
+                ItemInspectorTab.STEPS -> if (stepsCount > 0) "Steps ($stepsCount)" else "Steps"
+                ItemInspectorTab.NEXT_ACTIONS -> if (nextActionsCount > 0) "Next Actions ($nextActionsCount)" else "Next Actions"
+            }
+        },
+        onSelectFocus = onSelectTab,
+        modifier = Modifier.background(MaterialTheme.colorScheme.surface),
+    )
+}
+
+@Composable
+private fun InspectorNextActionsTabBody(
+    state: StepsOverlayUiState.Open,
+    onSlice: () -> Unit,
+    onOpenPipeline: () -> Unit,
+    onRetry: () -> Unit,
+    modifier: Modifier = Modifier,
+) {
+    when (val actionsState = state.nextActionsLoadState) {
+        NextActionsParentLoadState.Loading -> ProcessLoadingState(modifier = modifier)
+        is NextActionsParentLoadState.Error ->
+            ProcessErrorState(
+                message = actionsState.message,
+                onRetry = onRetry,
+                modifier = modifier,
+            )
+        is NextActionsParentLoadState.Loaded -> {
+            val items = actionsState.items
+            if (items.queued.isEmpty() && items.completed.isEmpty()) {
+                Box(
+                    modifier = modifier.fillMaxWidth().padding(ProcessSpacing.screenHorizontal),
+                    contentAlignment = Alignment.Center,
+                ) {
+                    ProcessEmptyState(
+                        title = "No Next-Actions yet",
+                        description = "Slice a 15–60m action from this item to queue it in your Next-Actions Pipeline.",
+                        actionLabel = "+ Slice Next-Action",
+                        onAction = onSlice,
+                        insideCard = true,
+                    )
+                }
+            } else {
+                LazyColumn(
+                    modifier = modifier.fillMaxWidth(),
+                    contentPadding =
+                        PaddingValues(
+                            horizontal = ProcessSpacing.screenHorizontal,
+                            vertical = ProcessSpacing.screenVertical,
+                        ),
+                    verticalArrangement = Arrangement.spacedBy(ProcessSpacing.sm),
+                ) {
+                    item(key = "inspector_actions_summary") {
+                        Row(
+                            modifier = Modifier.fillMaxWidth(),
+                            horizontalArrangement = Arrangement.SpaceBetween,
+                            verticalAlignment = Alignment.CenterVertically,
+                        ) {
+                            val totalMinText = NextActionsPolicies.formatMinutesCompact(items.totalLoggedMinutes)
+                            Text(
+                                text = "${items.completed.size} done · $totalMinText invested",
+                                style = MaterialTheme.typography.labelLarge.tabular(),
+                                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                            )
+                            ProcessChip(label = "+ Slice", selected = true, onClick = onSlice)
+                        }
+                    }
+
+                    if (items.queued.isNotEmpty()) {
+                        item(key = "inspector_queued_header") {
+                            Text(
+                                text = "QUEUED IN PIPELINE (${items.queued.size})",
+                                style = ProcessTokens.textStyles.sectionHeader,
+                                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                                modifier = Modifier.padding(top = 4.dp),
+                            )
+                        }
+                        itemsIndexed(
+                            items = items.queued,
+                            key = { _, item -> "parent_queued_${item.id.value}" },
+                        ) { index, item ->
+                            InspectorNextActionRow(
+                                item = item,
+                                isCompleted = false,
+                                onClick = onOpenPipeline,
+                            )
+                            if (index < items.queued.lastIndex) {
+                                HorizontalDivider(
+                                    thickness = ProcessSpacing.hairline,
+                                    color = ProcessTokens.colors.hairlineDivider,
+                                )
+                            }
+                        }
+                    }
+
+                    if (items.completed.isNotEmpty()) {
+                        item(key = "inspector_completed_header") {
+                            Text(
+                                text = "COMPLETED HISTORY (${items.completed.size})",
+                                style = ProcessTokens.textStyles.sectionHeader,
+                                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                                modifier = Modifier.padding(top = 8.dp),
+                            )
+                        }
+                        itemsIndexed(
+                            items = items.completed,
+                            key = { _, item -> "parent_done_${item.id.value}" },
+                        ) { index, item ->
+                            InspectorNextActionRow(
+                                item = item,
+                                isCompleted = true,
+                                onClick = null,
+                            )
+                            if (index < items.completed.lastIndex) {
+                                HorizontalDivider(
+                                    thickness = ProcessSpacing.hairline,
+                                    color = ProcessTokens.colors.hairlineDivider,
+                                )
+                            }
+                        }
+                    }
+                }
+            }
+        }
+    }
+}
+
+@OptIn(ExperimentalLayoutApi::class)
+@Composable
+private fun InspectorNextActionRow(
+    item: NextActionItem,
+    isCompleted: Boolean,
+    onClick: (() -> Unit)?,
+) {
+    var expanded by remember(item.id) { mutableStateOf(false) }
+    val rowModifier =
+        if (onClick != null) {
+            Modifier.fillMaxWidth().clickable(onClick = onClick)
+        } else {
+            Modifier.fillMaxWidth().clickable { expanded = !expanded }
+        }
+    Column(
+        modifier = rowModifier.padding(vertical = 8.dp),
+        verticalArrangement = Arrangement.spacedBy(4.dp),
+    ) {
+        Text(
+            text = if (isCompleted) "✓ ${item.action}" else item.action,
+            style = MaterialTheme.typography.bodyLarge,
+            color = MaterialTheme.colorScheme.onSurface,
+        )
+        FlowRow(
+            horizontalArrangement = Arrangement.spacedBy(6.dp),
+            verticalArrangement = Arrangement.spacedBy(4.dp),
+        ) {
+            if (!isCompleted) {
+                ProcessStatusPill(
+                    text = "#${item.queuePosition ?: "-"} in Pipeline ›",
+                    tone = ProcessTone.Accent,
+                )
+            }
+            val actualText =
+                if (item.timeLogs.isNotEmpty()) {
+                    "${NextActionsPolicies.formatMinutesCompact(item.totalLoggedMinutes)} (${NextActionsPolicies.formatTimeLogsBreakdown(item.timeLogs)})"
+                } else {
+                    "0m"
+                }
+            ProcessStatusPill(
+                text = "$actualText · Est ${item.estimate.label}",
+                tone = if (isCompleted) ProcessTone.Success else ProcessTone.Neutral,
+            )
+            if (isCompleted) {
+                item.completedDate?.let { date ->
+                    ProcessStatusPill(text = formatShortDate(date), tone = ProcessTone.Neutral)
+                }
+            }
+        }
+        if (expanded || !isCompleted) {
+            Text(
+                text = "Criteria: ${item.successCriteria}",
+                style = MaterialTheme.typography.bodySmall,
+                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                maxLines = if (expanded) 10 else 1,
+                overflow = TextOverflow.Ellipsis,
+            )
+        }
     }
 }
 
@@ -373,6 +652,7 @@ private fun ItemStepRow(
 @Composable
 private fun StepEditDialog(
     editor: StepEditorState,
+    onSliceStep: (String) -> Unit,
     onEvent: (StepsOverlayEvent) -> Unit,
 ) {
     ProcessFormDialog(
@@ -382,6 +662,9 @@ private fun StepEditDialog(
         onDismiss = { onEvent(StepsOverlayEvent.CloseEditStep) },
         onConfirm = { onEvent(StepsOverlayEvent.SaveEditStep) },
         onDelete = { onEvent(StepsOverlayEvent.DeleteStep(editor.stepId)) },
+        secondaryActionLabel = "Move",
+        secondaryActionEnabled = editor.textInput.isNotBlank(),
+        onSecondaryAction = { onEvent(StepsOverlayEvent.OpenLogDestinationPicker) },
     ) {
         OutlinedTextField(
             value = editor.textInput,
@@ -393,12 +676,11 @@ private fun StepEditDialog(
             maxLines = 6,
             modifier = Modifier.fillMaxWidth(),
         )
-        OutlinedButton(
-            onClick = { onEvent(StepsOverlayEvent.OpenLogDestinationPicker) },
-            enabled = !editor.isSaving,
-            modifier = Modifier.fillMaxWidth(),
-        ) {
-            Text("Log to…")
-        }
+        ProcessChip(
+            label = "Slice into Next-Action",
+            selected = false,
+            enabled = editor.textInput.isNotBlank() && !editor.isSaving,
+            onClick = { onSliceStep(editor.textInput.trim()) },
+        )
     }
 }

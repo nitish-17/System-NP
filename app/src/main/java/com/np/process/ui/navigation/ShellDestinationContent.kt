@@ -6,6 +6,8 @@ import androidx.compose.runtime.getValue
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.np.process.domain.navigation.ScreenDescriptor
 import com.np.process.domain.navigation.ScreenRegistry
+import com.np.process.domain.nextactions.NextActionParentRef
+import com.np.process.domain.nextactions.NextActionParentType
 import com.np.process.domain.steps.StepTarget
 import com.np.process.domain.steps.StepTargetType
 import com.np.process.ui.dashboard.DashboardEvent
@@ -14,15 +16,17 @@ import com.np.process.ui.finances.FinancesScreen
 import com.np.process.ui.food.FoodScreen
 import com.np.process.ui.growth.GrowthScreen
 import com.np.process.ui.hobbies.HobbiesScreen
-import com.np.process.ui.me.MeScreen
 import com.np.process.ui.mind.MindScreen
 import com.np.process.ui.movement.MovementScreen
+import com.np.process.ui.nextactions.NextActionsEvent
+import com.np.process.ui.nextactions.NextActionsScreen
 import com.np.process.ui.people.PeopleScreen
 import com.np.process.ui.responsibilities.ResponsibilitiesScreen
 import com.np.process.ui.scratchpad.ScratchpadScreen
 import com.np.process.ui.screenslist.ScreensListScreen
 import com.np.process.ui.settings.SettingsScreen
 import com.np.process.ui.starter.StarterPlaceholderScreen
+import com.np.process.ui.steps.ItemInspectorTab
 import com.np.process.ui.steps.StepsOverlayEvent
 
 // State: state/navigation-shell.md#4-feature--starter-placeholder-screens
@@ -47,14 +51,30 @@ internal fun ScreenDestinationContent(
                 onOpenHistory = { features.dashboard.onEvent(DashboardEvent.OpenHistory) },
             )
         }
+        ScreenRegistry.NEXT_ACTIONS -> {
+            val nextActionsState by features.nextActions.uiState.collectAsStateWithLifecycle()
+            NextActionsScreen(
+                uiState = nextActionsState,
+                activeSectionId = state.activeSectionId,
+                onEvent = features.nextActions::onEvent,
+            )
+        }
         ScreenRegistry.RESPONSIBILITIES -> {
             val responsibilitiesState by features.responsibilities.uiState.collectAsStateWithLifecycle()
             ResponsibilitiesScreen(
                 uiState = responsibilitiesState,
                 activeSectionId = state.activeSectionId,
                 onEvent = features.responsibilities::onEvent,
-                onOpenSteps = { target, title ->
-                    features.steps.onEvent(StepsOverlayEvent.Open(target = target, title = title))
+                onOpenInspector = { target, title, subtitle, initialTab ->
+                    features.steps.onEvent(
+                        StepsOverlayEvent.Open(
+                            target = target,
+                            title = title,
+                            initialTab = initialTab,
+                            subtitle = subtitle,
+                            canEditParent = true,
+                        ),
+                    )
                 },
             )
         }
@@ -71,6 +91,23 @@ internal fun ScreenDestinationContent(
                 uiState = movementState,
                 activeSectionId = state.activeSectionId,
                 onEvent = features.movement::onEvent,
+                onSliceFocus = { focus ->
+                    features.nextActions.onEvent(
+                        NextActionsEvent.OpenSliceDialog(
+                            actionPrefill = "",
+                            parent = NextActionParentRef(NextActionParentType.MOVEMENT_FOCUS, focus.id.value),
+                            parentTitle = focus.snapshotLabel(),
+                        ),
+                    )
+                },
+                onOpenPipeline = {
+                    onEvent(
+                        ShellEvent.SelectScreenSection(
+                            screenId = ScreenRegistry.NEXT_ACTIONS,
+                            sectionId = ScreenRegistry.NEXT_ACTIONS_SECTION_PIPELINE,
+                        ),
+                    )
+                },
             )
         }
         ScreenRegistry.MIND_JOURNAL -> {
@@ -86,21 +123,25 @@ internal fun ScreenDestinationContent(
             ScratchpadScreen(
                 uiState = scratchpadState,
                 onEvent = features.scratchpad::onEvent,
-                onOpenSteps = { entry ->
+                onOpenInspector = { entry, initialTab ->
                     features.steps.onEvent(
                         StepsOverlayEvent.Open(
                             target = StepTarget(StepTargetType.SCRATCHPAD_ENTRY, entry.id.value),
                             title = entry.text,
+                            initialTab = initialTab,
+                            canEditParent = true,
                         ),
                     )
                 },
-            )
-        }
-        ScreenRegistry.ME -> {
-            val meState by features.me.uiState.collectAsStateWithLifecycle()
-            MeScreen(
-                uiState = meState,
-                onEvent = features.me::onEvent,
+                onSliceEntry = { prefill, parentRef, parentTitle ->
+                    features.nextActions.onEvent(
+                        NextActionsEvent.OpenSliceDialog(
+                            actionPrefill = prefill,
+                            parent = parentRef,
+                            parentTitle = parentTitle,
+                        ),
+                    )
+                },
             )
         }
         ScreenRegistry.HOBBIES -> {
@@ -111,6 +152,23 @@ internal fun ScreenDestinationContent(
                 onEvent = features.hobbies::onEvent,
                 effects = features.hobbies.effects,
                 onSelectSection = { sectionId -> onEvent(ShellEvent.SelectSection(sectionId)) },
+                onSliceFocus = { hobby, focus ->
+                    features.nextActions.onEvent(
+                        NextActionsEvent.OpenSliceDialog(
+                            actionPrefill = "",
+                            parent = NextActionParentRef(NextActionParentType.HOBBY_FOCUS, focus.id.value),
+                            parentTitle = focus.snapshotLabel(hobby.name),
+                        ),
+                    )
+                },
+                onOpenPipeline = {
+                    onEvent(
+                        ShellEvent.SelectScreenSection(
+                            screenId = ScreenRegistry.NEXT_ACTIONS,
+                            sectionId = ScreenRegistry.NEXT_ACTIONS_SECTION_PIPELINE,
+                        ),
+                    )
+                },
             )
         }
         ScreenRegistry.FINANCES -> {
@@ -127,6 +185,25 @@ internal fun ScreenDestinationContent(
                 uiState = growthState,
                 activeSectionId = state.activeSectionId,
                 onEvent = features.growth::onEvent,
+                effects = features.growth.effects,
+                onSelectSection = { sectionId -> onEvent(ShellEvent.SelectSection(sectionId)) },
+                onSliceFocus = { adventure, focus ->
+                    features.nextActions.onEvent(
+                        NextActionsEvent.OpenSliceDialog(
+                            actionPrefill = "",
+                            parent = NextActionParentRef(NextActionParentType.ADVENTURE_FOCUS, focus.id.value),
+                            parentTitle = focus.snapshotLabel(adventure.name),
+                        ),
+                    )
+                },
+                onOpenPipeline = {
+                    onEvent(
+                        ShellEvent.SelectScreenSection(
+                            screenId = ScreenRegistry.NEXT_ACTIONS,
+                            sectionId = ScreenRegistry.NEXT_ACTIONS_SECTION_PIPELINE,
+                        ),
+                    )
+                },
             )
         }
         ScreenRegistry.PEOPLE -> {

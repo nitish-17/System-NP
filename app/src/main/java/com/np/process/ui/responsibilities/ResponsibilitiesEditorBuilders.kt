@@ -47,7 +47,7 @@ internal fun buildRoutineEditorState(
             cadenceKind = RoutineCadenceKind.DAILY,
             selectedWeekdays = setOf(DayOfWeek.MONDAY, DayOfWeek.WEDNESDAY, DayOfWeek.FRIDAY),
             intervalDaysInput = "3",
-            category = ResponsibilityCategory.HOME,
+            category = ResponsibilityCategory.PERSONAL,
             timeBlock = TimeBlock.ANYTIME,
             energyLevel = EnergyLevel.ANY,
             notesInput = "",

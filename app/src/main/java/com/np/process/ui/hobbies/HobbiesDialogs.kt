@@ -6,28 +6,14 @@ import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
-import androidx.compose.runtime.getValue
-import androidx.compose.runtime.mutableStateOf
-import androidx.compose.runtime.remember
-import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.focus.FocusDirection
-import androidx.compose.ui.platform.LocalFocusManager
 import androidx.compose.ui.text.input.ImeAction
-import androidx.compose.ui.text.input.KeyboardType
 import com.np.process.ui.common.ProcessConfirmDialog
-import com.np.process.ui.common.ProcessDateFieldRow
-import com.np.process.ui.common.ProcessDatePickerDialog
 import com.np.process.ui.common.ProcessFormDialog
-import com.np.process.ui.common.formatDisplayDate
-import java.time.LocalDate
 
 @Composable
 internal fun HobbyEditorHost(
     editor: ActiveHobbyEditor,
-    today: LocalDate,
-    onDeleteLesson: (() -> Unit)?,
-    onDeletePractice: (() -> Unit)?,
     onEvent: (HobbiesEvent) -> Unit,
 ) {
     when (editor) {
@@ -36,17 +22,9 @@ internal fun HobbyEditorHost(
                 editor = editor,
                 onEvent = onEvent,
             )
-        is ActiveHobbyEditor.LessonEditor ->
-            LessonEditorDialog(
+        is ActiveHobbyEditor.FocusEditor ->
+            FocusEditorDialog(
                 editor = editor,
-                onDelete = onDeleteLesson,
-                onEvent = onEvent,
-            )
-        is ActiveHobbyEditor.PracticeEditor ->
-            PracticeEditorDialog(
-                editor = editor,
-                today = today,
-                onDelete = onDeletePractice,
                 onEvent = onEvent,
             )
     }
@@ -62,12 +40,12 @@ internal fun DeleteHobbyDialog(
         when (target) {
             is PendingHobbyDelete.Section ->
                 "Delete hobby" to
-                    "Delete \"${target.section.name}\"? This also deletes its lessons, practice logs, and deducts their XP."
-            is PendingHobbyDelete.Lesson ->
-                "Delete item" to "Remove lesson \"${target.lesson.title}\"?"
-            is PendingHobbyDelete.Practice ->
-                "Delete item" to
-                    "Remove practice session on ${formatDisplayDate(target.session.date)}?"
+                    "Delete \"${target.section.name}\"? This removes its schedule and focus sub-tabs. " +
+                    "Linked Next-Actions, time logs, and earned XP will be kept."
+            is PendingHobbyDelete.Focus ->
+                "Delete focus" to
+                    "Remove \"${target.focus.name}\" from ${target.hobbyName}? " +
+                    "Linked Next-Actions, time logs, and earned XP will be kept."
         }
     ProcessConfirmDialog(
         title = title,
@@ -105,110 +83,28 @@ private fun SectionEditorDialog(
 }
 
 @Composable
-private fun LessonEditorDialog(
-    editor: ActiveHobbyEditor.LessonEditor,
-    onDelete: (() -> Unit)?,
+private fun FocusEditorDialog(
+    editor: ActiveHobbyEditor.FocusEditor,
     onEvent: (HobbiesEvent) -> Unit,
 ) {
-    val focusManager = LocalFocusManager.current
     ProcessFormDialog(
-        title = if (editor.lessonId == null) "Add ${editor.hobbyName} Lesson" else "Edit Lesson",
+        title = if (editor.focusId == null) "Add ${editor.hobbyName} Focus" else "Rename Focus",
         onDismiss = { onEvent(HobbiesEvent.CloseEditor) },
-        onConfirm = { onEvent(HobbiesEvent.SaveLesson) },
+        onConfirm = { onEvent(HobbiesEvent.SaveFocus) },
         isSaving = editor.isSaving,
         errorMessage = editor.saveError,
-        onDelete = onDelete,
     ) {
         OutlinedTextField(
-            value = editor.titleInput,
-            onValueChange = { onEvent(HobbiesEvent.UpdateLessonTitle(it)) },
-            label = { Text("Lesson title") },
-            isError = editor.titleError != null,
-            supportingText = editor.titleError?.let { msg -> { Text(msg) } },
+            value = editor.nameInput,
+            onValueChange = { onEvent(HobbiesEvent.UpdateFocusName(it)) },
+            label = { Text("Focus name") },
+            placeholder = { Text("e.g. Scales, Ear Training, Sketching") },
+            isError = editor.nameError != null,
+            supportingText = editor.nameError?.let { msg -> { Text(msg) } },
             singleLine = true,
-            keyboardOptions = KeyboardOptions(imeAction = ImeAction.Next),
-            keyboardActions = KeyboardActions(onNext = { focusManager.moveFocus(FocusDirection.Down) }),
+            keyboardOptions = KeyboardOptions(imeAction = ImeAction.Done),
+            keyboardActions = KeyboardActions(onDone = { onEvent(HobbiesEvent.SaveFocus) }),
             modifier = Modifier.fillMaxWidth(),
-        )
-        OutlinedTextField(
-            value = editor.notesInput,
-            onValueChange = { onEvent(HobbiesEvent.UpdateLessonNotes(it)) },
-            label = { Text("Notes / focus (optional)") },
-            minLines = 2,
-            maxLines = 4,
-            modifier = Modifier.fillMaxWidth(),
-        )
-    }
-}
-
-@Composable
-private fun PracticeEditorDialog(
-    editor: ActiveHobbyEditor.PracticeEditor,
-    today: LocalDate,
-    onDelete: (() -> Unit)?,
-    onEvent: (HobbiesEvent) -> Unit,
-) {
-    val focusManager = LocalFocusManager.current
-    var showDatePicker by remember { mutableStateOf(false) }
-
-    ProcessFormDialog(
-        title = if (editor.practiceId == null) "Log ${editor.hobbyName} Practice" else "Edit Practice",
-        onDismiss = { onEvent(HobbiesEvent.CloseEditor) },
-        onConfirm = { onEvent(HobbiesEvent.SavePractice) },
-        isSaving = editor.isSaving,
-        errorMessage = editor.saveError,
-        onDelete = onDelete,
-    ) {
-        ProcessDateFieldRow(
-            label = "Date",
-            date = editor.date,
-            today = today,
-            onPickDate = { showDatePicker = true },
-            onQuickToday = { onEvent(HobbiesEvent.UpdatePracticeDate(today)) },
-            onQuickYesterday = { onEvent(HobbiesEvent.UpdatePracticeDate(today.minusDays(1))) },
-        )
-
-        OutlinedTextField(
-            value = editor.durationInput,
-            onValueChange = { onEvent(HobbiesEvent.UpdatePracticeDuration(it)) },
-            label = { Text("Duration in min (optional)") },
-            isError = editor.durationError != null,
-            supportingText = editor.durationError?.let { msg -> { Text(msg) } },
-            keyboardOptions =
-                KeyboardOptions(
-                    keyboardType = KeyboardType.Number,
-                    imeAction = ImeAction.Next,
-                ),
-            keyboardActions = KeyboardActions(onNext = { focusManager.moveFocus(FocusDirection.Down) }),
-            singleLine = true,
-            modifier = Modifier.fillMaxWidth(),
-        )
-        OutlinedTextField(
-            value = editor.lessonTitleInput,
-            onValueChange = { onEvent(HobbiesEvent.UpdatePracticeLessonTitle(it)) },
-            label = { Text("Lesson / piece (optional)") },
-            singleLine = true,
-            keyboardOptions = KeyboardOptions(imeAction = ImeAction.Next),
-            keyboardActions = KeyboardActions(onNext = { focusManager.moveFocus(FocusDirection.Down) }),
-            modifier = Modifier.fillMaxWidth(),
-        )
-        OutlinedTextField(
-            value = editor.notesInput,
-            onValueChange = { onEvent(HobbiesEvent.UpdatePracticeNotes(it)) },
-            label = { Text("Notes (optional)") },
-            maxLines = 3,
-            modifier = Modifier.fillMaxWidth(),
-        )
-    }
-
-    if (showDatePicker) {
-        ProcessDatePickerDialog(
-            initialDate = editor.date,
-            onSelectDate = { picked ->
-                onEvent(HobbiesEvent.UpdatePracticeDate(picked))
-                showDatePicker = false
-            },
-            onDismiss = { showDatePicker = false },
         )
     }
 }

@@ -29,15 +29,6 @@ enum class MindSection(
     }
 }
 
-enum class ReflectionExportWindow(
-    val days: Long,
-    val label: String,
-) {
-    TODAY(days = 1L, label = "Today"),
-    LAST_7_DAYS(days = 7L, label = "Last 7 Days"),
-    LAST_30_DAYS(days = 30L, label = "Last 30 Days"),
-}
-
 // State: state/mind-journal.md#3-capabilities
 data class JournalEntry(
     val id: JournalEntryId,

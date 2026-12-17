@@ -148,7 +148,7 @@ class StepsOverlayViewModelTest {
         }
 
     @Test
-    fun logStepToResponsibilities_prefillsParentContextAndKeepsOriginalStepIntact() =
+    fun moveStepToResponsibilities_prefillsParentContextAndDeletesOriginalStep() =
         runTest {
             val stepsRepo = FakeStepsRepository()
             val respRepo = FakeStepPromotionResponsibilitiesRepository()
@@ -170,20 +170,32 @@ class StepsOverlayViewModelTest {
             assertNull(open.editingStep)
             assertTrue(open.promotionDialog is TaskPromotionDialogState.DestinationPicker)
 
-            vm.onEvent(StepsOverlayEvent.SelectLogDestination(TaskPromotionDestination.ACTIVE_TASK))
+            vm.onEvent(StepsOverlayEvent.SelectLogDestination(TaskPromotionDestination.BACKLOG))
             open = vm.uiState.value as StepsOverlayUiState.Open
             val form = open.promotionDialog as TaskPromotionDialogState.TaskForm
             assertEquals("Update screenshots", form.titleInput)
             assertEquals("From: Launch prep", form.notesInput)
-            assertEquals(LocalDate.of(2026, 12, 15), form.date)
-            assertFalse(form.markCompleted)
+            assertNull(form.date)
 
-            vm.onEvent(StepsOverlayEvent.SavePromotionTask)
+            vm.onEvent(StepsOverlayEvent.SavePromotion)
             open = vm.uiState.value as StepsOverlayUiState.Open
             assertNull(open.promotionDialog)
-            assertEquals(1, open.steps.size)
-            assertEquals(1, respRepo.recordedTitles.size)
-            assertEquals("Update screenshots", respRepo.recordedTitles.single())
+            assertEquals(0, open.steps.size)
+            assertEquals(listOf("Update screenshots"), respRepo.recordedTaskTitles)
+
+            // Verify Routine move also creates routine and removes step
+            vm.onEvent(StepsOverlayEvent.UpdateInput("Weekly backup"))
+            vm.onEvent(StepsOverlayEvent.InsertStep)
+            val secondStep = (vm.uiState.value as StepsOverlayUiState.Open).steps.single()
+            vm.onEvent(StepsOverlayEvent.OpenEditStep(secondStep))
+            vm.onEvent(StepsOverlayEvent.OpenLogDestinationPicker)
+            vm.onEvent(StepsOverlayEvent.SelectLogDestination(TaskPromotionDestination.ROUTINES))
+            vm.onEvent(StepsOverlayEvent.SavePromotion)
+
+            open = vm.uiState.value as StepsOverlayUiState.Open
+            assertNull(open.promotionDialog)
+            assertEquals(0, open.steps.size)
+            assertEquals(listOf("Weekly backup"), respRepo.recordedRoutineTitles)
         }
 
     private class FakeStepsRepository : StepsRepository {
@@ -283,7 +295,8 @@ class StepsOverlayViewModelTest {
     }
 
     private class FakeStepPromotionResponsibilitiesRepository : ResponsibilitiesRepository {
-        val recordedTitles = mutableListOf<String>()
+        val recordedTaskTitles = mutableListOf<String>()
+        val recordedRoutineTitles = mutableListOf<String>()
 
         override val responsibilitiesState: Flow<ResponsibilitiesLoadState> =
             MutableStateFlow(ResponsibilitiesLoadState.Loaded(ResponsibilitiesSummary()))
@@ -311,7 +324,7 @@ class StepsOverlayViewModelTest {
             completedAtEpochMillis: Long?,
             copyStepsFrom: StepTarget?,
         ): Result<Unit> {
-            recordedTitles += title
+            recordedTaskTitles += title
             return Result.success(Unit)
         }
 
@@ -331,9 +344,51 @@ class StepsOverlayViewModelTest {
             notes: String?,
         ): Result<Unit> = Result.success(Unit)
 
+        override suspend fun createPromotedRoutine(
+            title: String,
+            cadence: RoutineCadence,
+            category: ResponsibilityCategory,
+            timeBlock: TimeBlock,
+            energyLevel: EnergyLevel,
+            notes: String?,
+            copyStepsFrom: StepTarget?,
+        ): Result<Unit> {
+            recordedRoutineTitles += title
+            return Result.success(Unit)
+        }
+
         override suspend fun setRoutineCompletedToday(routineId: RoutineId, completed: Boolean, today: LocalDate): Result<Unit> =
             Result.success(Unit)
 
         override suspend fun deleteRoutine(id: RoutineId): Result<Unit> = Result.success(Unit)
     }
+
+    @Test
+    fun inspectorTabs_switchBetweenStepsAndNextActionsCleanly() =
+        runTest {
+            val repo = FakeStepsRepository()
+            val vm = StepsOverlayViewModel(repo)
+            backgroundScope.launch(UnconfinedTestDispatcher(testScheduler)) {
+                vm.uiState.collect {}
+            }
+
+            vm.onEvent(
+                StepsOverlayEvent.Open(
+                    target = StepTarget(StepTargetType.RESPONSIBILITY_TASK, 7L),
+                    title = "Ship release",
+                    initialTab = ItemInspectorTab.NEXT_ACTIONS,
+                    subtitle = "Work · Notes",
+                    canEditParent = true,
+                ),
+            )
+
+            var open = vm.uiState.value as StepsOverlayUiState.Open
+            assertEquals(ItemInspectorTab.NEXT_ACTIONS, open.activeTab)
+            assertEquals("Work · Notes", open.subtitle)
+            assertTrue(open.canEditParent)
+
+            vm.onEvent(StepsOverlayEvent.SelectTab(ItemInspectorTab.STEPS))
+            open = vm.uiState.value as StepsOverlayUiState.Open
+            assertEquals(ItemInspectorTab.STEPS, open.activeTab)
+        }
 }

@@ -8,10 +8,7 @@ import java.time.LocalDate
 value class RunningSessionId(val value: Long)
 
 @JvmInline
-value class StrengthSessionId(val value: Long)
-
-@JvmInline
-value class MobilitySessionId(val value: Long)
+value class MovementFocusId(val value: Long)
 
 @JvmInline
 value class DistanceKm(val value: Double)
@@ -20,12 +17,12 @@ value class DistanceKm(val value: Double)
 value class DurationMinutes(val value: Int)
 
 @JvmInline
-value class RpeScore(val value: Int)
+value class PaceMinPerKm(val value: Double)
 
 @JvmInline
-value class WorkoutQueueItemId(val value: Long)
+value class RpeScore(val value: Int)
 
-// State: state/movement.md#2-screen-placement--structure
+// State: state/movement.md#2-navigation--layout
 enum class MovementSection(
     val sectionId: SectionId,
     val title: String,
@@ -41,14 +38,7 @@ enum class MovementSection(
     }
 }
 
-enum class MobilityPreset(val label: String) {
-    YOGA("Yoga"),
-    TAI_CHI("Tai Chi"),
-    MORNING_PARK("Morning Park"),
-    WALK("Walk"),
-}
-
-// State: state/movement.md#3-capabilities
+// State: state/movement.md#3-capabilities--behavior
 data class RunningSession(
     val id: RunningSessionId,
     val date: LocalDate,
@@ -57,25 +47,20 @@ data class RunningSession(
     val rpe: RpeScore,
     val notes: String?,
     val updatedAtEpochMillis: Long,
+    val paceMinPerKm: PaceMinPerKm =
+        PaceMinPerKm(MovementPolicies.computePaceMinPerKm(durationMinutes.value, distanceKm.value)),
+    val createdAtEpochMillis: Long = updatedAtEpochMillis,
 )
 
-data class StrengthSession(
-    val id: StrengthSessionId,
-    val date: LocalDate,
-    val routineLabel: String,
-    val notes: String?,
-    val rpe: RpeScore?,
+data class MovementFocus(
+    val id: MovementFocusId,
+    val section: MovementSection,
+    val name: String,
+    val sortOrder: Int,
     val updatedAtEpochMillis: Long,
-)
-
-data class MobilitySession(
-    val id: MobilitySessionId,
-    val date: LocalDate,
-    val activityType: String,
-    val durationMinutes: DurationMinutes?,
-    val notes: String?,
-    val updatedAtEpochMillis: Long,
-)
+) {
+    fun snapshotLabel(): String = "${section.title} · $name"
+}
 
 data class WeeklyZone2Progress(
     val runsThisWeek: Int,
@@ -93,26 +78,13 @@ data class WeeklyRhythmProgress(
     val nextOnDate: LocalDate? = null,
 )
 
-data class MovementWorkoutItem(
-    val id: WorkoutQueueItemId,
-    val section: MovementSection,
-    val title: String,
-    val notes: String?,
-    val isCompleted: Boolean,
-    val sortOrder: Int,
-    val completedAtEpochMillis: Long?,
-    val updatedAtEpochMillis: Long,
-)
-
 data class MovementSummary(
     val runningSessions: List<RunningSession> = emptyList(),
-    val strengthSessions: List<StrengthSession> = emptyList(),
-    val mobilitySessions: List<MobilitySession> = emptyList(),
+    val focuses: List<MovementFocus> = emptyList(),
     val weeklyRunTarget: Int = MovementPolicies.DEFAULT_WEEKLY_RUN_TARGET,
     val weeklyStrengthTarget: Int = MovementQueuePolicies.DEFAULT_OPTIONAL_WEEKLY_TARGET,
     val weeklyMobilityTarget: Int = MovementQueuePolicies.DEFAULT_OPTIONAL_WEEKLY_TARGET,
     val runningNextOnDate: LocalDate? = null,
     val strengthNextOnDate: LocalDate? = null,
     val mobilityNextOnDate: LocalDate? = null,
-    val workoutQueueItems: List<MovementWorkoutItem> = emptyList(),
 )

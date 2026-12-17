@@ -4,8 +4,10 @@ import android.database.sqlite.SQLiteException
 import androidx.room.withTransaction
 import com.np.process.data.db.ProcessDatabase
 import com.np.process.data.db.parseEnumOrDefault
+import com.np.process.data.nextactions.NextActionsDao
 import com.np.process.data.steps.StepsDao
 import com.np.process.data.xp.RoomXpRepository
+import com.np.process.domain.nextactions.NextActionParentType
 import com.np.process.domain.scratchpad.ScratchpadEntryId
 import com.np.process.domain.scratchpad.ScratchpadEntryMode
 import com.np.process.domain.scratchpad.ScratchpadLoadState
@@ -26,7 +28,7 @@ import kotlinx.coroutines.flow.onStart
 import java.io.IOException
 import java.time.Clock
 
-// State: state/scratchpad.md#3-capabilities
+// State: state/inbox.md#3-capabilities
 @OptIn(ExperimentalCoroutinesApi::class)
 class RoomScratchpadRepository(
     private val database: ProcessDatabase,
@@ -34,6 +36,7 @@ class RoomScratchpadRepository(
     private val stepsDao: StepsDao,
     private val xpRepository: RoomXpRepository,
     private val clock: Clock,
+    private val nextActionsDao: NextActionsDao? = null,
 ) : ScratchpadRepository {
     private val retryTrigger = MutableStateFlow(0)
 
@@ -48,7 +51,7 @@ class RoomScratchpadRepository(
                 .onStart { emit(ScratchpadLoadState.Loading) }
                 .catch { throwable ->
                     if (throwable is SQLiteException || throwable is IOException) {
-                        emit(ScratchpadLoadState.Error("Unable to load Scratchpad entries."))
+                        emit(ScratchpadLoadState.Error("Unable to load Inbox entries."))
                     } else {
                         throw throwable
                     }
@@ -82,8 +85,16 @@ class RoomScratchpadRepository(
         id: ScratchpadEntryId,
         text: String,
     ): Result<Unit> =
-        updateEntry(id) { existing, now ->
-            existing.copy(text = text, updatedAtEpochMillis = now)
+        runSafeWrite {
+            database.withTransaction {
+                val existing = dao.getById(id.value) ?: return@withTransaction
+                dao.update(existing.copy(text = text, updatedAtEpochMillis = clock.millis()))
+                nextActionsDao?.updateParentSnapshotTitle(
+                    parentTypeName = NextActionParentType.SCRATCHPAD_ENTRY.name,
+                    parentId = id.value,
+                    snapshotTitle = text,
+                )
+            }
         }
 
     override suspend fun toggleMode(id: ScratchpadEntryId): Result<Unit> =
@@ -107,9 +118,15 @@ class RoomScratchpadRepository(
         runSafeWrite {
             // Scratchpad and Item Step XP are permanent on insert and intentionally never deducted on delete.
             database.withTransaction {
+                val existing = dao.getById(id.value)
                 val deleted = dao.deleteById(id.value)
                 if (deleted > 0) {
                     stepsDao.deleteForTarget(StepTargetType.SCRATCHPAD_ENTRY.name, id.value)
+                    nextActionsDao?.detachParent(
+                        parentTypeName = NextActionParentType.SCRATCHPAD_ENTRY.name,
+                        parentId = id.value,
+                        snapshotTitle = existing?.text,
+                    )
                 }
             }
         }
@@ -120,6 +137,7 @@ class RoomScratchpadRepository(
             database.withTransaction {
                 dao.deleteAll()
                 stepsDao.deleteByTargetType(StepTargetType.SCRATCHPAD_ENTRY.name)
+                nextActionsDao?.detachAllByParentType(NextActionParentType.SCRATCHPAD_ENTRY.name)
             }
         }
 

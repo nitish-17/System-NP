@@ -45,14 +45,26 @@ object XpPolicies {
     fun evaluateReward(
         previousTotalXp: Long,
         activity: XpActivityType,
-    ): XpRewardEvent {
-        val safePrev = previousTotalXp.coerceAtLeast(0L)
-        val prevLevel = computeLevelProgress(safePrev).level
-        val newTotal = safePrev + activity.xp
-        val newLevel = computeLevelProgress(newTotal).level
-        return XpRewardEvent(
+    ): XpRewardEvent =
+        evaluateCustomReward(
+            previousTotalXp = previousTotalXp,
             activityLabel = activity.label,
             xpEarned = activity.xp,
+        )
+
+    fun evaluateCustomReward(
+        previousTotalXp: Long,
+        activityLabel: String,
+        xpEarned: Int,
+    ): XpRewardEvent {
+        val safePrev = previousTotalXp.coerceAtLeast(0L)
+        val safeEarned = xpEarned.coerceAtLeast(0)
+        val prevLevel = computeLevelProgress(safePrev).level
+        val newTotal = safePrev + safeEarned
+        val newLevel = computeLevelProgress(newTotal).level
+        return XpRewardEvent(
+            activityLabel = activityLabel,
+            xpEarned = safeEarned,
             newTotalXp = newTotal,
             newLevel = newLevel,
             leveledUp = newLevel > prevLevel,

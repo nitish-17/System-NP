@@ -29,8 +29,6 @@ Provide a lightweight, local-first view of personal **Financial Accounts**, date
   - **Monthly Survival Burn** = `(sum of monthly equivalents of active Recurring Bills) + Monthly Living Essentials`.
   - **Survival Runway** = `Liquid Balance ÷ Monthly Survival Burn` (shown in months when `Monthly Survival Burn > 0`).
   - **FI Progress** = `Net Worth ÷ FI Target` (shown when **FI Target** is configured).
-- **Boundary with Me:**
-  - Financial **Financial Accounts** and **Balance Snapshots** belong exclusively in **Finances** rather than **Me**.
 - **Dashboard Integration:**
   - **Balance Snapshots** and **Bill Payments** dated Today feed **Dashboard · What I Did Today** (`25 XP` each), tapping jumps to **Finances** (`Accounts` or `Bills`).
   - Whenever at least one active **Recurring Bill** with a `Due Day` is unpaid for the current cycle and is due within the next `3` calendar days (including Today or already past its due day earlier in the current cycle), **Dashboard · Up Next Today** shows **one consolidated cue** (`Finances`) opening **Finances · Bills**.

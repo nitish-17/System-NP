@@ -168,7 +168,7 @@ private fun MealEntryRow(
                 text = entry.foodText,
                 style = MaterialTheme.typography.bodyLarge,
                 color = MaterialTheme.colorScheme.onSurface,
-                maxLines = 3,
+                maxLines = 5,
                 overflow = TextOverflow.Ellipsis,
             )
             val meta =

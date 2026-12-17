@@ -8,7 +8,7 @@ enum class ScratchpadEntryMode {
     CHECKBOX,
 }
 
-// State: state/scratchpad.md#3-capabilities
+// State: state/inbox.md#3-capabilities
 data class ScratchpadEntry(
     val id: ScratchpadEntryId,
     val text: String,

@@ -115,26 +115,52 @@ class RoomXpRepository(
         }
     }
 
+    suspend fun awardCustomXp(
+        activityLabel: String,
+        xpBlock: suspend () -> Int,
+    ) {
+        var rewardToEmit: XpRewardEvent? = null
+        database.withTransaction {
+            val currentTotal = ensureSeededLocked()
+            val earned = xpBlock().coerceAtLeast(0)
+            if (earned > 0) {
+                val reward =
+                    XpPolicies.evaluateCustomReward(
+                        previousTotalXp = currentTotal,
+                        activityLabel = activityLabel,
+                        xpEarned = earned,
+                    )
+                xpDao.upsertXpProfile(XpProfileEntity(totalXp = reward.newTotalXp))
+                rewardToEmit = reward
+            }
+        }
+        rewardToEmit?.let { _rewardEvents.tryEmit(it) }
+    }
+
+    suspend fun deductCustomXp(xpBlock: suspend () -> Int) {
+        database.withTransaction {
+            val currentTotal = ensureSeededLocked()
+            val deduction = xpBlock().coerceAtLeast(0).toLong()
+            if (deduction > 0L) {
+                val nextTotal = (currentTotal - deduction).coerceAtLeast(0L)
+                xpDao.upsertXpProfile(XpProfileEntity(totalXp = nextTotal))
+            }
+        }
+    }
+
     private suspend fun ensureSeededLocked(): Long {
         xpDao.getXpProfileOnce()?.let { return it.totalXp.coerceAtLeast(0L) }
         val seeded =
             xpDao.countRunningSessions() * XpActivityType.RUNNING_SESSION.xp +
-                xpDao.countStrengthSessions() * XpActivityType.STRENGTH_SESSION.xp +
-                xpDao.countMobilitySessions() * XpActivityType.MOBILITY_SESSION.xp +
                 xpDao.countMealEntries() * XpActivityType.MEAL_ENTRY.xp +
-                xpDao.countWeightSnapshots() * XpActivityType.WEIGHT_SNAPSHOT.xp +
-                xpDao.countEyesightSnapshots() * XpActivityType.EYESIGHT_SNAPSHOT.xp +
                 xpDao.countJournalEntries() * XpActivityType.JOURNAL_ENTRY.xp +
                 xpDao.countWritingPieces() * XpActivityType.WRITING_PIECE.xp +
-                xpDao.countHobbyPractices() * XpActivityType.HOBBY_PRACTICE.xp +
                 xpDao.countCompletedTasks() * XpActivityType.TASK_COMPLETION.xp +
                 xpDao.countRoutineCompletions() * XpActivityType.ROUTINE_COMPLETION.xp +
                 xpDao.countBalanceSnapshots() * XpActivityType.BALANCE_SNAPSHOT.xp +
                 xpDao.countBillPayments() * XpActivityType.BILL_PAYMENT.xp +
-                xpDao.countStudySessions() * XpActivityType.STUDY_SESSION.xp +
-                xpDao.countVentureUpdates() * XpActivityType.VENTURE_UPDATE.xp +
-                xpDao.countCompletedCertTalks() * XpActivityType.CERT_TALK_COMPLETED.xp +
-                xpDao.countCatchUpLogs() * XpActivityType.CATCH_UP_LOG.xp
+                xpDao.countCatchUpLogs() * XpActivityType.CATCH_UP_LOG.xp +
+                xpDao.countNextActionLoggedMinutes()
         xpDao.upsertXpProfile(XpProfileEntity(totalXp = seeded))
         return seeded
     }

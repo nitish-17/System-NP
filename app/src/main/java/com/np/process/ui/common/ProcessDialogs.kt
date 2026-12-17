@@ -4,6 +4,7 @@ import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.ColumnScope
+import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxWidth
@@ -43,6 +44,9 @@ fun ProcessFormDialog(
     errorMessage: String? = null,
     onDelete: (() -> Unit)? = null,
     deleteLabel: String = "Delete",
+    onSecondaryAction: (() -> Unit)? = null,
+    secondaryActionLabel: String? = null,
+    secondaryActionEnabled: Boolean = true,
     content: @Composable ColumnScope.() -> Unit,
 ) {
     Dialog(
@@ -107,10 +111,33 @@ fun ProcessFormDialog(
                         }
                     }
                     Spacer(modifier = Modifier.weight(1f))
-                    TextButton(onClick = onDismiss, enabled = !isSaving) {
+                    val actionPadding =
+                        if (onSecondaryAction != null && !secondaryActionLabel.isNullOrBlank()) {
+                            PaddingValues(horizontal = 10.dp, vertical = 8.dp)
+                        } else {
+                            androidx.compose.material3.ButtonDefaults.TextButtonContentPadding
+                        }
+                    if (onSecondaryAction != null && !secondaryActionLabel.isNullOrBlank()) {
+                        TextButton(
+                            onClick = onSecondaryAction,
+                            enabled = secondaryActionEnabled && !isSaving,
+                            contentPadding = actionPadding,
+                        ) {
+                            Text(secondaryActionLabel)
+                        }
+                    }
+                    TextButton(
+                        onClick = onDismiss,
+                        enabled = !isSaving,
+                        contentPadding = actionPadding,
+                    ) {
                         Text(dismissLabel)
                     }
-                    TextButton(onClick = onConfirm, enabled = confirmEnabled && !isSaving) {
+                    TextButton(
+                        onClick = onConfirm,
+                        enabled = confirmEnabled && !isSaving,
+                        contentPadding = actionPadding,
+                    ) {
                         Text(if (isSaving) savingLabel else confirmLabel)
                     }
                 }

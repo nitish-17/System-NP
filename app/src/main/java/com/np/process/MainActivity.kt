@@ -21,13 +21,13 @@ import com.np.process.ui.finances.FinancesViewModel
 import com.np.process.ui.food.FoodViewModel
 import com.np.process.ui.growth.GrowthViewModel
 import com.np.process.ui.hobbies.HobbiesViewModel
-import com.np.process.ui.me.MeViewModel
 import com.np.process.ui.mind.MindViewModel
 import com.np.process.ui.movement.MovementViewModel
 import com.np.process.ui.navigation.FeatureViewModels
 import com.np.process.ui.navigation.NavigationShellViewModel
 import com.np.process.ui.navigation.ProcessNavHost
 import com.np.process.ui.navigation.ProcessUiState
+import com.np.process.ui.nextactions.NextActionsViewModel
 import com.np.process.ui.people.PeopleViewModel
 import com.np.process.ui.responsibilities.ResponsibilitiesViewModel
 import com.np.process.ui.scratchpad.ScratchpadViewModel
@@ -43,6 +43,7 @@ class MainActivity : ComponentActivity() {
             settingsRepository = container.settingsRepository,
             xpRepository = container.xpRepository,
             hobbiesRepository = container.hobbiesRepository,
+            growthRepository = container.growthRepository,
         )
     }
 
@@ -53,10 +54,10 @@ class MainActivity : ComponentActivity() {
         )
     }
 
-    private val meViewModel: MeViewModel by viewModels {
+    private val nextActionsViewModel: NextActionsViewModel by viewModels {
         val container = (application as ProcessApplication).container
-        MeViewModel.Factory(
-            meRepository = container.meRepository,
+        NextActionsViewModel.Factory(
+            repository = container.nextActionsRepository,
             timeProvider = container.timeProvider,
         )
     }
@@ -65,7 +66,7 @@ class MainActivity : ComponentActivity() {
         val container = (application as ProcessApplication).container
         FoodViewModel.Factory(
             foodRepository = container.foodRepository,
-            meRepository = container.meRepository,
+            settingsRepository = container.settingsRepository,
             timeProvider = container.timeProvider,
         )
     }
@@ -74,8 +75,9 @@ class MainActivity : ComponentActivity() {
         val container = (application as ProcessApplication).container
         MovementViewModel.Factory(
             movementRepository = container.movementRepository,
-            meRepository = container.meRepository,
+            settingsRepository = container.settingsRepository,
             timeProvider = container.timeProvider,
+            nextActionsRepository = container.nextActionsRepository,
         )
     }
 
@@ -83,7 +85,6 @@ class MainActivity : ComponentActivity() {
         val container = (application as ProcessApplication).container
         MindViewModel.Factory(
             mindRepository = container.mindRepository,
-            meRepository = container.meRepository,
             timeProvider = container.timeProvider,
         )
     }
@@ -95,6 +96,7 @@ class MainActivity : ComponentActivity() {
             stepsRepository = container.stepsRepository,
             responsibilitiesRepository = container.responsibilitiesRepository,
             timeProvider = container.timeProvider,
+            nextActionsRepository = container.nextActionsRepository,
         )
     }
 
@@ -104,6 +106,7 @@ class MainActivity : ComponentActivity() {
             repository = container.stepsRepository,
             responsibilitiesRepository = container.responsibilitiesRepository,
             timeProvider = container.timeProvider,
+            nextActionsRepository = container.nextActionsRepository,
         )
     }
 
@@ -112,6 +115,7 @@ class MainActivity : ComponentActivity() {
         HobbiesViewModel.Factory(
             hobbiesRepository = container.hobbiesRepository,
             timeProvider = container.timeProvider,
+            nextActionsRepository = container.nextActionsRepository,
         )
     }
 
@@ -121,6 +125,7 @@ class MainActivity : ComponentActivity() {
             repository = container.responsibilitiesRepository,
             timeProvider = container.timeProvider,
             stepsRepository = container.stepsRepository,
+            nextActionsRepository = container.nextActionsRepository,
         )
     }
 
@@ -137,6 +142,7 @@ class MainActivity : ComponentActivity() {
         GrowthViewModel.Factory(
             repository = container.growthRepository,
             timeProvider = container.timeProvider,
+            nextActionsRepository = container.nextActionsRepository,
         )
     }
 
@@ -153,6 +159,8 @@ class MainActivity : ComponentActivity() {
         SettingsViewModel.Factory(
             backupRepository = container.backupRepository,
             xpRepository = container.xpRepository,
+            settingsRepository = container.settingsRepository,
+            timeProvider = container.timeProvider,
         )
     }
 
@@ -165,7 +173,7 @@ class MainActivity : ComponentActivity() {
                 remember {
                     FeatureViewModels(
                         dashboard = dashboardViewModel,
-                        me = meViewModel,
+                        nextActions = nextActionsViewModel,
                         food = foodViewModel,
                         movement = movementViewModel,
                         mind = mindViewModel,

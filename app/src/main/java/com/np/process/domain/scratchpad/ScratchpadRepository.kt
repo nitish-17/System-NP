@@ -10,7 +10,7 @@ sealed interface ScratchpadLoadState {
     data class Error(val message: String) : ScratchpadLoadState
 }
 
-// State: state/scratchpad.md#3-capabilities
+// State: state/inbox.md#3-capabilities
 interface ScratchpadRepository {
     val entriesState: Flow<ScratchpadLoadState>
 

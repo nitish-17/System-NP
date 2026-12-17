@@ -27,6 +27,7 @@ class DataStoreNavigationRepository(
             .map<Preferences, NavigationLoadState> { preferences ->
                 val rawValue = preferences[ProcessPreferenceKeys.PINNED_SCREEN_IDS]
                 val dashboardPromoted = preferences[ProcessPreferenceKeys.DASHBOARD_PROMOTED] == true
+                val nextActionsPromoted = preferences[ProcessPreferenceKeys.NEXT_ACTIONS_PROMOTED] == true
                 val scratchpadPromoted = preferences[ProcessPreferenceKeys.SCRATCHPAD_PROMOTED] == true
                 val pinned =
                     if (rawValue == null) {
@@ -35,10 +36,16 @@ class DataStoreNavigationRepository(
                         val normalized = NavigationShellPolicy.normalizePinnedScreenIds(parseRawIds(rawValue))
                         val withDashboard =
                             if (dashboardPromoted) normalized else NavigationShellPolicy.promoteDashboardOnce(normalized)
+                        val withNextActions =
+                            if (nextActionsPromoted) {
+                                withDashboard
+                            } else {
+                                NavigationShellPolicy.promoteNextActionsOnce(withDashboard)
+                            }
                         if (scratchpadPromoted) {
-                            withDashboard
+                            withNextActions
                         } else {
-                            NavigationShellPolicy.pinScreen(withDashboard, ScreenRegistry.SCRATCHPAD)
+                            NavigationShellPolicy.pinScreen(withNextActions, ScreenRegistry.SCRATCHPAD)
                         }
                     }
                 NavigationLoadState.Loaded(NavigationConfig(pinned))
@@ -54,19 +61,24 @@ class DataStoreNavigationRepository(
         try {
             val currentPrefs = dataStore.data.first()
             if (currentPrefs[ProcessPreferenceKeys.DASHBOARD_PROMOTED] == true &&
+                currentPrefs[ProcessPreferenceKeys.NEXT_ACTIONS_PROMOTED] == true &&
                 currentPrefs[ProcessPreferenceKeys.SCRATCHPAD_PROMOTED] == true
             ) {
                 return
             }
             dataStore.edit { preferences ->
                 val dashboardPromoted = preferences[ProcessPreferenceKeys.DASHBOARD_PROMOTED] == true
+                val nextActionsPromoted = preferences[ProcessPreferenceKeys.NEXT_ACTIONS_PROMOTED] == true
                 val scratchpadPromoted = preferences[ProcessPreferenceKeys.SCRATCHPAD_PROMOTED] == true
-                if (dashboardPromoted && scratchpadPromoted) return@edit
+                if (dashboardPromoted && nextActionsPromoted && scratchpadPromoted) return@edit
                 val rawValue = preferences[ProcessPreferenceKeys.PINNED_SCREEN_IDS]
                 if (rawValue != null) {
                     var updated = NavigationShellPolicy.normalizePinnedScreenIds(parseRawIds(rawValue))
                     if (!dashboardPromoted) {
                         updated = NavigationShellPolicy.promoteDashboardOnce(updated)
+                    }
+                    if (!nextActionsPromoted) {
+                        updated = NavigationShellPolicy.promoteNextActionsOnce(updated)
                     }
                     if (!scratchpadPromoted) {
                         updated = NavigationShellPolicy.pinScreen(updated, ScreenRegistry.SCRATCHPAD)
@@ -75,6 +87,7 @@ class DataStoreNavigationRepository(
                         updated.joinToString(ProcessPreferenceKeys.NAV_ID_DELIMITER) { it.value }
                 }
                 preferences[ProcessPreferenceKeys.DASHBOARD_PROMOTED] = true
+                preferences[ProcessPreferenceKeys.NEXT_ACTIONS_PROMOTED] = true
                 preferences[ProcessPreferenceKeys.SCRATCHPAD_PROMOTED] = true
             }
         } catch (cancellation: CancellationException) {
@@ -91,6 +104,7 @@ class DataStoreNavigationRepository(
                 preferences[ProcessPreferenceKeys.PINNED_SCREEN_IDS] =
                     normalized.joinToString(ProcessPreferenceKeys.NAV_ID_DELIMITER) { it.value }
                 preferences[ProcessPreferenceKeys.DASHBOARD_PROMOTED] = true
+                preferences[ProcessPreferenceKeys.NEXT_ACTIONS_PROMOTED] = true
                 preferences[ProcessPreferenceKeys.SCRATCHPAD_PROMOTED] = true
             }
             Result.success(Unit)

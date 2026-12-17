@@ -1,34 +1,30 @@
 package com.np.process.ui.movement
 
-import com.np.process.domain.me.WeightSnapshot
-import com.np.process.domain.movement.MobilitySession
-import com.np.process.domain.movement.MobilitySessionId
+import com.np.process.domain.movement.MovementFocus
+import com.np.process.domain.movement.MovementFocusId
 import com.np.process.domain.movement.MovementSection
-import com.np.process.domain.movement.MovementWorkoutItem
 import com.np.process.domain.movement.RunningSession
 import com.np.process.domain.movement.RunningSessionId
-import com.np.process.domain.movement.StrengthSession
-import com.np.process.domain.movement.StrengthSessionId
 import com.np.process.domain.movement.WeeklyRhythmProgress
 import com.np.process.domain.movement.WeeklyZone2Progress
-import com.np.process.domain.movement.WorkoutQueueItemId
+import com.np.process.domain.nextactions.NextActionParentItems
+import com.np.process.domain.settings.WeightKg
 import java.time.LocalDate
 
-// State: state/movement.md#4-screen-states
+// State: state/movement.md#4-ui-states
 sealed interface MovementUiState {
     data object Loading : MovementUiState
 
     data class Content(
-        val latestWeight: WeightSnapshot?,
+        val weightKg: WeightKg?,
         val weeklyProgress: WeeklyZone2Progress,
         val strengthProgress: WeeklyRhythmProgress,
         val mobilityProgress: WeeklyRhythmProgress,
         val trendPoints: List<RunningSession>,
         val runningSessions: List<RunningSession>,
-        val strengthSessions: List<StrengthSession>,
-        val mobilitySessions: List<MobilitySession>,
-        val workoutQueueItems: List<MovementWorkoutItem>,
-        val completedWorkoutsExpanded: Map<MovementSection, Boolean> = emptyMap(),
+        val focuses: List<MovementFocus>,
+        val selectedFocusIds: Map<MovementSection, MovementFocusId>,
+        val focusNextActionsByFocusId: Map<Long, NextActionParentItems>,
         val nextOnDatePickerSection: MovementSection? = null,
         val activeEditor: ActiveMovementEditor? = null,
         val pendingDelete: PendingMovementDelete? = null,
@@ -54,30 +50,6 @@ sealed interface ActiveMovementEditor {
         val isSaving: Boolean = false,
     ) : ActiveMovementEditor
 
-    data class StrengthEditor(
-        val sessionId: StrengthSessionId?,
-        val date: LocalDate,
-        val routineInput: String,
-        val notesInput: String,
-        val rpe: Int?,
-        val routineError: String? = null,
-        val rpeError: String? = null,
-        val saveError: String? = null,
-        val isSaving: Boolean = false,
-    ) : ActiveMovementEditor
-
-    data class MobilityEditor(
-        val sessionId: MobilitySessionId?,
-        val date: LocalDate,
-        val activityTypeInput: String,
-        val durationInput: String,
-        val notesInput: String,
-        val activityError: String? = null,
-        val durationError: String? = null,
-        val saveError: String? = null,
-        val isSaving: Boolean = false,
-    ) : ActiveMovementEditor
-
     data class WeeklyTargetEditor(
         val section: MovementSection,
         val target: Int,
@@ -85,13 +57,11 @@ sealed interface ActiveMovementEditor {
         val isSaving: Boolean = false,
     ) : ActiveMovementEditor
 
-    data class WorkoutQueueEditor(
-        val itemId: WorkoutQueueItemId?,
+    data class FocusEditor(
+        val focusId: MovementFocusId?,
         val section: MovementSection,
-        val isCompleted: Boolean = false,
-        val titleInput: String,
-        val notesInput: String,
-        val titleError: String? = null,
+        val nameInput: String,
+        val nameError: String? = null,
         val saveError: String? = null,
         val isSaving: Boolean = false,
     ) : ActiveMovementEditor
@@ -100,11 +70,7 @@ sealed interface ActiveMovementEditor {
 sealed interface PendingMovementDelete {
     data class Running(val session: RunningSession) : PendingMovementDelete
 
-    data class Strength(val session: StrengthSession) : PendingMovementDelete
-
-    data class Mobility(val session: MobilitySession) : PendingMovementDelete
-
-    data class WorkoutItem(val item: MovementWorkoutItem) : PendingMovementDelete
+    data class Focus(val focus: MovementFocus) : PendingMovementDelete
 }
 
 sealed interface MovementEvent {
@@ -114,18 +80,19 @@ sealed interface MovementEvent {
 
     data class OpenRunningEditor(val session: RunningSession? = null) : MovementEvent
 
-    data class OpenStrengthEditor(val session: StrengthSession? = null) : MovementEvent
-
-    data class OpenMobilityEditor(val session: MobilitySession? = null) : MovementEvent
-
     data class OpenWeeklyTargetEditor(val section: MovementSection) : MovementEvent
 
-    data class OpenWorkoutEditor(
+    data class OpenFocusEditor(
         val section: MovementSection,
-        val item: MovementWorkoutItem? = null,
+        val focus: MovementFocus? = null,
     ) : MovementEvent
 
     data object CloseEditor : MovementEvent
+
+    data class SelectFocus(
+        val section: MovementSection,
+        val focusId: MovementFocusId,
+    ) : MovementEvent
 
     data class UpdateRunningDate(val date: LocalDate) : MovementEvent
 
@@ -139,29 +106,13 @@ sealed interface MovementEvent {
 
     data object SaveRunning : MovementEvent
 
-    data class UpdateStrengthDate(val date: LocalDate) : MovementEvent
-
-    data class UpdateStrengthRoutine(val input: String) : MovementEvent
-
-    data class UpdateStrengthNotes(val input: String) : MovementEvent
-
-    data class UpdateStrengthRpe(val rpe: Int?) : MovementEvent
-
-    data object SaveStrength : MovementEvent
-
-    data class UpdateMobilityDate(val date: LocalDate) : MovementEvent
-
-    data class UpdateMobilityActivity(val input: String) : MovementEvent
-
-    data class UpdateMobilityDuration(val input: String) : MovementEvent
-
-    data class UpdateMobilityNotes(val input: String) : MovementEvent
-
-    data object SaveMobility : MovementEvent
-
     data class UpdateWeeklyTarget(val target: Int) : MovementEvent
 
     data object SaveWeeklyTarget : MovementEvent
+
+    data class UpdateFocusName(val input: String) : MovementEvent
+
+    data object SaveFocus : MovementEvent
 
     data class SetNextOnTomorrow(val section: MovementSection) : MovementEvent
 
@@ -176,35 +127,9 @@ sealed interface MovementEvent {
 
     data class ClearNextOnDate(val section: MovementSection) : MovementEvent
 
-    data class UpdateWorkoutTitle(val input: String) : MovementEvent
-
-    data class UpdateWorkoutNotes(val input: String) : MovementEvent
-
-    data object SaveWorkoutItem : MovementEvent
-
-    data class MoveWorkoutUp(
-        val section: MovementSection,
-        val id: WorkoutQueueItemId,
-    ) : MovementEvent
-
-    data class MoveWorkoutDown(
-        val section: MovementSection,
-        val id: WorkoutQueueItemId,
-    ) : MovementEvent
-
-    data class CompleteAndAdvanceWorkout(val item: MovementWorkoutItem) : MovementEvent
-
-    data class ReopenWorkoutItem(val id: WorkoutQueueItemId) : MovementEvent
-
-    data class ToggleCompletedWorkouts(val section: MovementSection) : MovementEvent
-
     data class RequestDeleteRunning(val session: RunningSession) : MovementEvent
 
-    data class RequestDeleteStrength(val session: StrengthSession) : MovementEvent
-
-    data class RequestDeleteMobility(val session: MobilitySession) : MovementEvent
-
-    data class RequestDeleteWorkoutItem(val item: MovementWorkoutItem) : MovementEvent
+    data class RequestDeleteFocus(val focus: MovementFocus) : MovementEvent
 
     data object CancelDelete : MovementEvent
 

@@ -26,6 +26,7 @@ import androidx.compose.ui.graphics.Path
 import androidx.compose.ui.graphics.StrokeCap
 import androidx.compose.ui.graphics.StrokeJoin
 import androidx.compose.ui.graphics.drawscope.Stroke
+import androidx.compose.ui.graphics.luminance
 import androidx.compose.ui.unit.dp
 import com.np.process.domain.movement.MovementPolicies
 import com.np.process.domain.movement.RunningSession
@@ -52,25 +53,38 @@ internal fun RunningTrendCard(
             verticalArrangement = Arrangement.spacedBy(ProcessSpacing.sm),
         ) {
             Text(
-                text = "Distance & RPE Trend",
+                text = "Running Trend",
                 style = MaterialTheme.typography.titleSmall,
                 color = MaterialTheme.colorScheme.onSurface,
             )
             if (trendPoints.size < 2) {
                 Text(
-                    text = "Log at least 2 runs to see your distance & RPE trend.",
+                    text = "Log at least 2 runs to see your pace, distance, duration & RPE trend.",
                     style = MaterialTheme.typography.bodySmall,
                     color = MaterialTheme.colorScheme.onSurfaceVariant,
                 )
             } else {
-                val distanceColor = MaterialTheme.colorScheme.primary
-                val rpeColor = ProcessTokens.colors.warning
+                val isDark = MaterialTheme.colorScheme.surface.luminance() < 0.5f
+                val paceColor = MaterialTheme.colorScheme.primary
+                val durationColor = ProcessTokens.colors.success
+                val distanceColor = if (isDark) Color(0xFFFACC15) else Color(0xFFE09F00)
+                val rpeColor = ProcessTokens.colors.danger
                 val gridColor = ProcessTokens.colors.hairlineDivider
 
                 val (minDist, maxDist) =
                     remember(trendPoints) {
                         trendPoints.minOf { it.distanceKm.value } to
-                            trendPoints.maxOf { it.distanceKm.value }.coerceAtLeast(1.0)
+                            trendPoints.maxOf { it.distanceKm.value }
+                    }
+                val (minPace, maxPace) =
+                    remember(trendPoints) {
+                        trendPoints.minOf { it.paceMinPerKm.value } to
+                            trendPoints.maxOf { it.paceMinPerKm.value }
+                    }
+                val (minDuration, maxDuration) =
+                    remember(trendPoints) {
+                        trendPoints.minOf { it.durationMinutes.value } to
+                            trendPoints.maxOf { it.durationMinutes.value }
                     }
                 val (minRpe, maxRpe) =
                     remember(trendPoints) {
@@ -84,8 +98,17 @@ internal fun RunningTrendCard(
                     verticalArrangement = Arrangement.spacedBy(ProcessSpacing.xs),
                 ) {
                     LegendDotLabel(
+                        color = paceColor,
+                        label =
+                            "Pace (${MovementPolicies.formatPaceMinPerKm(minPace)}–${MovementPolicies.formatPaceMinPerKm(maxPace)})",
+                    )
+                    LegendDotLabel(
                         color = distanceColor,
                         label = "Distance (${formatCleanDecimal(minDist)}–${formatCleanDecimal(maxDist)} km)",
+                    )
+                    LegendDotLabel(
+                        color = durationColor,
+                        label = "Duration ($minDuration–$maxDuration min)",
                     )
                     LegendDotLabel(
                         color = rpeColor,
@@ -93,27 +116,11 @@ internal fun RunningTrendCard(
                     )
                 }
 
-                Row(
-                    modifier = Modifier.fillMaxWidth(),
-                    horizontalArrangement = Arrangement.SpaceBetween,
-                ) {
-                    Text(
-                        text = "${formatCleanDecimal(maxDist)} km",
-                        style = MaterialTheme.typography.labelSmall.tabular(),
-                        color = distanceColor,
-                    )
-                    Text(
-                        text = "RPE $maxRpe",
-                        style = MaterialTheme.typography.labelSmall.tabular(),
-                        color = rpeColor,
-                    )
-                }
-
                 Box(
                     modifier =
                         Modifier
                             .fillMaxWidth()
-                            .height(112.dp)
+                            .height(152.dp)
                             .padding(vertical = 2.dp)
                             .drawWithCache {
                                 val padX = 8.dp.toPx()
@@ -134,7 +141,31 @@ internal fun RunningTrendCard(
                                         plotH = plotH,
                                         min = minDist,
                                         max = maxDist,
+                                        band = MovementPolicies.TREND_BAND_DISTANCE,
                                     ) { idx -> trendPoints[idx].distanceKm.value }
+                                val paceOffsets =
+                                    buildSeriesOffsets(
+                                        count = trendPoints.size,
+                                        padX = padX,
+                                        padY = padY,
+                                        stepX = stepX,
+                                        plotH = plotH,
+                                        min = minPace,
+                                        max = maxPace,
+                                        band = MovementPolicies.TREND_BAND_PACE,
+                                        invert = true,
+                                    ) { idx -> trendPoints[idx].paceMinPerKm.value }
+                                val durationOffsets =
+                                    buildSeriesOffsets(
+                                        count = trendPoints.size,
+                                        padX = padX,
+                                        padY = padY,
+                                        stepX = stepX,
+                                        plotH = plotH,
+                                        min = minDuration.toDouble(),
+                                        max = maxDuration.toDouble(),
+                                        band = MovementPolicies.TREND_BAND_DURATION,
+                                    ) { idx -> trendPoints[idx].durationMinutes.value.toDouble() }
                                 val rpeOffsets =
                                     buildSeriesOffsets(
                                         count = trendPoints.size,
@@ -144,14 +175,18 @@ internal fun RunningTrendCard(
                                         plotH = plotH,
                                         min = minRpe.toDouble(),
                                         max = maxRpe.toDouble(),
+                                        band = MovementPolicies.TREND_BAND_RPE,
                                     ) { idx -> trendPoints[idx].rpe.value.toDouble() }
 
                                 val rpePath = buildSeriesPath(rpeOffsets)
+                                val durationPath = buildSeriesPath(durationOffsets)
+                                val pacePath = buildSeriesPath(paceOffsets)
                                 val distPath = buildSeriesPath(distOffsets)
-                                val rpeStroke = Stroke(width = 2.dp.toPx(), cap = StrokeCap.Round, join = StrokeJoin.Round)
-                                val distStroke = Stroke(width = 2.5.dp.toPx(), cap = StrokeCap.Round, join = StrokeJoin.Round)
-                                val rpeDot = 3.dp.toPx()
-                                val distDot = 3.5.dp.toPx()
+
+                                val thinStroke = Stroke(width = 1.8.dp.toPx(), cap = StrokeCap.Round, join = StrokeJoin.Round)
+                                val mainStroke = Stroke(width = 2.2.dp.toPx(), cap = StrokeCap.Round, join = StrokeJoin.Round)
+                                val smallDot = 2.6.dp.toPx()
+                                val mainDot = 3.dp.toPx()
 
                                 onDrawBehind {
                                     for (y in gridYs) {
@@ -162,29 +197,20 @@ internal fun RunningTrendCard(
                                             strokeWidth = gridStroke,
                                         )
                                     }
-                                    drawPath(path = rpePath, color = rpeColor, style = rpeStroke)
-                                    for (pt in rpeOffsets) drawCircle(color = rpeColor, radius = rpeDot, center = pt)
-                                    drawPath(path = distPath, color = distanceColor, style = distStroke)
-                                    for (pt in distOffsets) drawCircle(color = distanceColor, radius = distDot, center = pt)
+                                    drawPath(path = rpePath, color = rpeColor, style = thinStroke)
+                                    for (pt in rpeOffsets) drawCircle(color = rpeColor, radius = smallDot, center = pt)
+
+                                    drawPath(path = durationPath, color = durationColor, style = mainStroke)
+                                    for (pt in durationOffsets) drawCircle(color = durationColor, radius = mainDot, center = pt)
+
+                                    drawPath(path = distPath, color = distanceColor, style = mainStroke)
+                                    for (pt in distOffsets) drawCircle(color = distanceColor, radius = mainDot, center = pt)
+
+                                    drawPath(path = pacePath, color = paceColor, style = mainStroke)
+                                    for (pt in paceOffsets) drawCircle(color = paceColor, radius = mainDot, center = pt)
                                 }
                             },
                 )
-
-                Row(
-                    modifier = Modifier.fillMaxWidth(),
-                    horizontalArrangement = Arrangement.SpaceBetween,
-                ) {
-                    Text(
-                        text = "${formatCleanDecimal(minDist)} km",
-                        style = MaterialTheme.typography.labelSmall.tabular(),
-                        color = distanceColor,
-                    )
-                    Text(
-                        text = "RPE $minRpe",
-                        style = MaterialTheme.typography.labelSmall.tabular(),
-                        color = rpeColor,
-                    )
-                }
 
                 Row(
                     modifier = Modifier.fillMaxWidth(),
@@ -219,10 +245,19 @@ private inline fun buildSeriesOffsets(
     plotH: Float,
     min: Double,
     max: Double,
+    band: MovementPolicies.TrendBand,
+    invert: Boolean = false,
     valueAt: (Int) -> Double,
 ): Array<Offset> =
     Array(count) { idx ->
-        val norm = MovementPolicies.normalizeTrendValue(valueAt(idx), min, max)
+        val norm =
+            MovementPolicies.normalizeTrendValueInBand(
+                value = valueAt(idx),
+                min = min,
+                max = max,
+                band = band,
+                invert = invert,
+            )
         Offset(padX + idx * stepX, padY + plotH * (1f - norm))
     }
 

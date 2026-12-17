@@ -1,5 +1,6 @@
 package com.np.process.domain.backup
 
+import com.np.process.domain.nextactions.NextActionParentType
 import com.np.process.domain.steps.StepTargetType
 import kotlinx.serialization.json.Json
 
@@ -40,11 +41,8 @@ object BackupJsonCodec {
             return Result.failure(IllegalArgumentException("Backup contains invalid routine completion references."))
         }
         val hobbyIds = payload.hobbySections.map { it.id }.toHashSet()
-        if (hobbyIds.isNotEmpty() &&
-            (payload.hobbyLessons.any { it.hobbyId != null && it.hobbyId !in hobbyIds } ||
-                payload.hobbyPractices.any { it.hobbyId != null && it.hobbyId !in hobbyIds })
-        ) {
-            return Result.failure(IllegalArgumentException("Backup contains invalid hobby references."))
+        if (payload.hobbyFocuses.any { it.hobbyId !in hobbyIds }) {
+            return Result.failure(IllegalArgumentException("Backup contains invalid hobby focus references."))
         }
         val accountIds = payload.financialAccounts.map { it.id }.toHashSet()
         if (payload.balanceSnapshots.any { it.accountId !in accountIds }) {
@@ -54,9 +52,9 @@ object BackupJsonCodec {
         if (payload.billPayments.any { it.billId !in billIds }) {
             return Result.failure(IllegalArgumentException("Backup contains invalid bill payment references."))
         }
-        val ventureIds = payload.ventures.map { it.id }.toHashSet()
-        if (payload.ventureUpdates.any { it.ventureId !in ventureIds }) {
-            return Result.failure(IllegalArgumentException("Backup contains invalid venture update references."))
+        val adventureIds = payload.adventureSections.map { it.id }.toHashSet()
+        if (payload.adventureFocuses.any { it.adventureId !in adventureIds }) {
+            return Result.failure(IllegalArgumentException("Backup contains invalid adventure focus references."))
         }
         val personIds = payload.people.map { it.id }.toHashSet()
         if (payload.catchUpLogs.any { it.personId !in personIds }) {
@@ -75,6 +73,32 @@ object BackupJsonCodec {
             }
         if (invalidStep) {
             return Result.failure(IllegalArgumentException("Backup contains invalid item step references."))
+        }
+        val movementFocusIds = payload.movementFocuses.map { it.id }.toHashSet()
+        val hobbyFocusIds = payload.hobbyFocuses.map { it.id }.toHashSet()
+        val adventureFocusIds = payload.adventureFocuses.map { it.id }.toHashSet()
+        val nextActionIds = payload.nextActions.map { it.id }.toHashSet()
+        if (payload.nextActionTimeLogs.any { it.nextActionId !in nextActionIds || it.durationMinutes <= 0 }) {
+            return Result.failure(IllegalArgumentException("Backup contains invalid next-action time log references."))
+        }
+        val invalidNextActionParent =
+            payload.nextActions.any { item ->
+                val typeName = item.parentTypeName
+                val parentId = item.parentId
+                when {
+                    typeName == null && parentId == null -> false
+                    typeName == null || parentId == null -> true
+                    typeName == NextActionParentType.SCRATCHPAD_ENTRY.name -> parentId !in scratchpadIds
+                    typeName == NextActionParentType.RESPONSIBILITY_TASK.name -> parentId !in taskIds
+                    typeName == NextActionParentType.RESPONSIBILITY_ROUTINE.name -> parentId !in routineIds
+                    typeName == NextActionParentType.MOVEMENT_FOCUS.name -> parentId !in movementFocusIds
+                    typeName == NextActionParentType.HOBBY_FOCUS.name -> parentId !in hobbyFocusIds
+                    typeName == NextActionParentType.ADVENTURE_FOCUS.name -> parentId !in adventureFocusIds
+                    else -> true
+                }
+            }
+        if (invalidNextActionParent) {
+            return Result.failure(IllegalArgumentException("Backup contains invalid next-action parent references."))
         }
 
         return Result.success(payload)

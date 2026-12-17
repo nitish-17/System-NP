@@ -3,12 +3,12 @@ package com.np.process.domain.navigation
 // State: state/navigation-shell.md#4-feature--starter-placeholder-screens
 object ScreenRegistry {
     val DASHBOARD = ScreenId("dashboard")
+    val NEXT_ACTIONS = ScreenId("next_actions")
     val RESPONSIBILITIES = ScreenId("responsibilities")
     val FOOD = ScreenId("food")
     val MOVEMENT = ScreenId("movement")
     val MIND_JOURNAL = ScreenId("mind_journal")
     val SCRATCHPAD = ScreenId("scratchpad")
-    val ME = ScreenId("me")
     val HOBBIES = ScreenId("hobbies")
     val FINANCES = ScreenId("finances")
     val GROWTH = ScreenId("growth")
@@ -26,13 +26,12 @@ object ScreenRegistry {
     val RESPONSIBILITIES_SECTION_ROUTINES = SectionId("routines")
     val RESPONSIBILITIES_SECTION_BACKLOG = SectionId("backlog")
 
+    val NEXT_ACTIONS_SECTION_PIPELINE = SectionId("pipeline")
+    val NEXT_ACTIONS_SECTION_HISTORY = SectionId("history")
+
     val FINANCES_SECTION_OVERVIEW = SectionId("overview")
     val FINANCES_SECTION_ACCOUNTS = SectionId("accounts")
     val FINANCES_SECTION_BILLS = SectionId("bills")
-
-    val GROWTH_SECTION_UPSKILLING = SectionId("upskilling")
-    val GROWTH_SECTION_VENTURES = SectionId("ventures")
-    val GROWTH_SECTION_CERTS_TALKS = SectionId("certs_talks")
 
     val PEOPLE_SECTION_CIRCLES = SectionId("circles")
     val PEOPLE_SECTION_CATCH_UPS = SectionId("catch_ups")
@@ -52,11 +51,14 @@ object ScreenRegistry {
     val defaultPinnedScreenIds: List<ScreenId> =
         listOf(
             DASHBOARD,
+            NEXT_ACTIONS,
             RESPONSIBILITIES,
+            SCRATCHPAD,
             FOOD,
             MOVEMENT,
+            GROWTH,
+            HOBBIES,
             MIND_JOURNAL,
-            SCRATCHPAD,
         )
 
     val allScreens: List<ScreenDescriptor> =
@@ -66,6 +68,17 @@ object ScreenRegistry {
                 title = "Dashboard",
                 icon = ScreenIcon.DASHBOARD,
                 kind = ScreenKind.FEATURE,
+            ),
+            ScreenDescriptor(
+                id = NEXT_ACTIONS,
+                title = "Next-Actions",
+                icon = ScreenIcon.NEXT_ACTIONS,
+                kind = ScreenKind.FEATURE,
+                sections =
+                    listOf(
+                        ScreenSection(NEXT_ACTIONS_SECTION_PIPELINE, "Pipeline"),
+                        ScreenSection(NEXT_ACTIONS_SECTION_HISTORY, "History"),
+                    ),
             ),
             ScreenDescriptor(
                 id = RESPONSIBILITIES,
@@ -111,14 +124,8 @@ object ScreenRegistry {
             ),
             ScreenDescriptor(
                 id = SCRATCHPAD,
-                title = "Scratchpad",
+                title = "Inbox",
                 icon = ScreenIcon.SCRATCHPAD,
-                kind = ScreenKind.FEATURE,
-            ),
-            ScreenDescriptor(
-                id = ME,
-                title = "Me",
-                icon = ScreenIcon.ME,
                 kind = ScreenKind.FEATURE,
             ),
             ScreenDescriptor(
@@ -144,12 +151,6 @@ object ScreenRegistry {
                 title = "Growth",
                 icon = ScreenIcon.GROWTH,
                 kind = ScreenKind.FEATURE,
-                sections =
-                    listOf(
-                        ScreenSection(GROWTH_SECTION_UPSKILLING, "Upskilling"),
-                        ScreenSection(GROWTH_SECTION_VENTURES, "Ventures"),
-                        ScreenSection(GROWTH_SECTION_CERTS_TALKS, "Certs & Talks"),
-                    ),
             ),
             ScreenDescriptor(
                 id = PEOPLE,

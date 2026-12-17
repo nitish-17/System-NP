@@ -3,8 +3,6 @@ package com.np.process.ui.hobbies
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.PaddingValues
-import androidx.compose.foundation.layout.Row
-import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
@@ -13,20 +11,22 @@ import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.Button
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
-import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
-import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.unit.dp
 import com.np.process.domain.hobbies.HobbiesPolicies
+import com.np.process.domain.hobbies.HobbyFocus
 import com.np.process.domain.hobbies.HobbySection
 import com.np.process.domain.navigation.SectionId
+import com.np.process.domain.nextactions.NextActionParentItems
+import com.np.process.ui.common.DynamicFocusSubTabsSection
+import com.np.process.ui.common.DynamicSectionControlsRow
 import com.np.process.ui.common.ProcessEmptyState
 import com.np.process.ui.common.ProcessErrorState
 import com.np.process.ui.common.ProcessGroupedCard
 import com.np.process.ui.common.ProcessInlineErrorBanner
 import com.np.process.ui.common.ProcessLoadingState
+import com.np.process.ui.common.WeeklyPracticeDaysCard
 import com.np.process.ui.theme.ProcessSpacing
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.emptyFlow
@@ -40,6 +40,8 @@ fun HobbiesScreen(
     modifier: Modifier = Modifier,
     effects: Flow<HobbiesEffect> = emptyFlow(),
     onSelectSection: (SectionId) -> Unit = {},
+    onSliceFocus: (HobbySection, HobbyFocus) -> Unit = { _, _ -> },
+    onOpenPipeline: () -> Unit = {},
 ) {
     LaunchedEffect(effects) {
         effects.collect { effect ->
@@ -83,11 +85,12 @@ fun HobbiesScreen(
                         Column(verticalArrangement = Arrangement.spacedBy(ProcessSpacing.md)) {
                             ProcessEmptyState(
                                 title = "No hobbies yet",
-                                description = "Create a hobby section (such as Music, Art, or Gaming) to track schedules, lessons, and practice.",
+                                description = "Create a hobby section (such as Music, Art, or Gaming) to track schedules and focus sub-tabs.",
                                 insideCard = false,
                             )
                             Button(
                                 onClick = { onEvent(HobbiesEvent.OpenHobbyEditor()) },
+                                shape = MaterialTheme.shapes.small,
                                 modifier = Modifier.fillMaxWidth(),
                             ) {
                                 Text("+ Add Hobby")
@@ -95,78 +98,48 @@ fun HobbiesScreen(
                         }
                     }
                 } else {
-                    HobbySectionControlsRow(
-                        activeHobby = activeHobby,
-                        onAddHobby = { onEvent(HobbiesEvent.OpenHobbyEditor()) },
-                        onRenameHobby = { onEvent(HobbiesEvent.OpenHobbyEditor(activeHobby)) },
-                        onDeleteHobby = { onEvent(HobbiesEvent.RequestDeleteHobby(activeHobby)) },
+                    DynamicSectionControlsRow(
+                        addLabel = "+ Hobby",
+                        onAddSection = { onEvent(HobbiesEvent.OpenHobbyEditor()) },
+                        onRenameSection = { onEvent(HobbiesEvent.OpenHobbyEditor(activeHobby)) },
+                        onDeleteSection = { onEvent(HobbiesEvent.RequestDeleteHobby(activeHobby)) },
                     )
 
-                    val pendingQueue = HobbiesPolicies.activeQueueFor(uiState.lessons, activeHobby.id)
-                    val completedLessons = HobbiesPolicies.completedHistoryFor(uiState.lessons, activeHobby.id)
-                    val currentLesson = pendingQueue.firstOrNull()
-                    val practiceHistory = uiState.practiceSessions.filter { it.hobbyId == activeHobby.id }
-                    val completedExpanded = uiState.completedExpandedByHobby[activeHobby.id] == true
-
-                    PracticeScheduleCard(
-                        hobby = activeHobby,
+                    WeeklyPracticeDaysCard(
+                        sectionName = activeHobby.name,
                         selectedDays = activeHobby.scheduleDays,
                         onToggleDay = { day -> onEvent(HobbiesEvent.TogglePracticeDay(activeHobby.id, day)) },
                     )
 
-                    CurrentLessonCard(
-                        hobby = activeHobby,
-                        currentLesson = currentLesson,
-                        onCompleteAndAdvance = { lesson ->
-                            onEvent(HobbiesEvent.CompleteAndAdvanceLesson(lesson.id))
+                    val focuses = HobbiesPolicies.focusesForHobby(uiState.focuses, activeHobby.id)
+                    val selectedId = uiState.selectedFocusIds[activeHobby.id]
+                    val activeFocus = focuses.firstOrNull { it.id == selectedId } ?: focuses.firstOrNull()
+                    val focusItems =
+                        activeFocus?.let { uiState.focusNextActionsByFocusId[it.id.value] } ?: NextActionParentItems()
+
+                    DynamicFocusSubTabsSection(
+                        focuses = focuses,
+                        activeFocus = activeFocus,
+                        focusIdOf = { it.id.value },
+                        focusNameOf = { it.name },
+                        emptyTitle = "No ${activeHobby.name.lowercase()} focuses yet",
+                        emptyDescription = "Add a focus sub-tab to slice Next-Actions into the Pipeline.",
+                        itemsForActive = focusItems,
+                        onSelectFocus = { focus -> onEvent(HobbiesEvent.SelectFocus(activeHobby.id, focus.id)) },
+                        onAddFocus = { onEvent(HobbiesEvent.OpenFocusEditor(activeHobby)) },
+                        onSliceFocus = { focus -> onSliceFocus(activeHobby, focus) },
+                        onRenameFocus = { focus -> onEvent(HobbiesEvent.OpenFocusEditor(activeHobby, focus)) },
+                        onDeleteFocus = { focus ->
+                            onEvent(HobbiesEvent.RequestDeleteFocus(focus, activeHobby.name))
                         },
-                        onAddLesson = { onEvent(HobbiesEvent.OpenLessonEditor(activeHobby)) },
-                    )
-
-                    LessonQueueCard(
-                        hobby = activeHobby,
-                        pendingQueue = pendingQueue,
-                        completedLessons = completedLessons,
-                        completedExpanded = completedExpanded,
-                        onToggleCompleted = { onEvent(HobbiesEvent.ToggleCompletedExpanded(activeHobby.id)) },
-                        onEvent = onEvent,
-                    )
-
-                    PracticeLogCard(
-                        hobby = activeHobby,
-                        sessions = practiceHistory,
-                        today = uiState.today,
-                        onEvent = onEvent,
+                        onOpenPipeline = onOpenPipeline,
                     )
                 }
             }
 
             uiState.activeEditor?.let { editor ->
-                val editingLesson =
-                    (editor as? ActiveHobbyEditor.LessonEditor)?.lessonId?.let { id ->
-                        uiState.lessons.firstOrNull { it.id == id }
-                    }
-                val editingSession =
-                    (editor as? ActiveHobbyEditor.PracticeEditor)?.practiceId?.let { id ->
-                        uiState.practiceSessions.firstOrNull { it.id == id }
-                    }
                 HobbyEditorHost(
                     editor = editor,
-                    today = uiState.today,
-                    onDeleteLesson =
-                        editingLesson?.let { lesson ->
-                            {
-                                onEvent(HobbiesEvent.CloseEditor)
-                                onEvent(HobbiesEvent.RequestDeleteLesson(lesson))
-                            }
-                        },
-                    onDeletePractice =
-                        editingSession?.let { session ->
-                            {
-                                onEvent(HobbiesEvent.CloseEditor)
-                                onEvent(HobbiesEvent.RequestDeletePractice(session))
-                            }
-                        },
                     onEvent = onEvent,
                 )
             }
@@ -178,44 +151,6 @@ fun HobbiesScreen(
                     onDismiss = { onEvent(HobbiesEvent.CancelDelete) },
                 )
             }
-        }
-    }
-}
-
-@Composable
-private fun HobbySectionControlsRow(
-    activeHobby: HobbySection,
-    onAddHobby: () -> Unit,
-    onRenameHobby: () -> Unit,
-    onDeleteHobby: () -> Unit,
-) {
-    Row(
-        modifier = Modifier.fillMaxWidth(),
-        verticalAlignment = Alignment.CenterVertically,
-        horizontalArrangement = Arrangement.spacedBy(2.dp),
-    ) {
-        TextButton(
-            onClick = onAddHobby,
-            contentPadding = PaddingValues(horizontal = 8.dp, vertical = 4.dp),
-        ) {
-            Text("+ Hobby")
-        }
-        Spacer(modifier = Modifier.weight(1f))
-        TextButton(
-            onClick = onRenameHobby,
-            contentPadding = PaddingValues(horizontal = 8.dp, vertical = 4.dp),
-        ) {
-            Text("Rename")
-        }
-        TextButton(
-            onClick = onDeleteHobby,
-            contentPadding = PaddingValues(horizontal = 8.dp, vertical = 4.dp),
-        ) {
-            Text(
-                text = "Delete",
-                color = MaterialTheme.colorScheme.error,
-                maxLines = 1,
-            )
         }
     }
 }

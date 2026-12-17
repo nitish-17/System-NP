@@ -33,6 +33,8 @@ import com.np.process.domain.responsibilities.EnergyLevel
 import com.np.process.domain.responsibilities.ResponsibilitiesPolicies
 import com.np.process.domain.responsibilities.ResponsibilitiesRepository
 import com.np.process.domain.responsibilities.ResponsibilityCategory
+import com.np.process.domain.responsibilities.RoutineCadenceKind
+import com.np.process.domain.responsibilities.RoutineValidationResult
 import com.np.process.domain.responsibilities.TaskPromotionDestination
 import com.np.process.domain.responsibilities.TaskValidationResult
 import com.np.process.domain.responsibilities.TimeBlock
@@ -45,25 +47,34 @@ import com.np.process.ui.common.ProcessStatusBanner
 import com.np.process.ui.common.ProcessTone
 import com.np.process.ui.theme.ProcessSpacing
 import com.np.process.ui.theme.ProcessTokens
+import java.time.DayOfWeek
 import java.time.LocalDate
 
-// State: state/scratchpad.md#3-capabilities, state/steps.md#3-capabilities
+// State: state/inbox.md#3-capabilities, state/steps.md#3-capabilities
 sealed interface TaskPromotionDialogState {
+    val sourceId: Long
+    val isPromotionSaving: Boolean
+        get() =
+            when (this) {
+                is DestinationPicker -> false
+                is TaskForm -> isSaving
+                is RoutineForm -> isSaving
+            }
+
     data class DestinationPicker(
+        override val sourceId: Long,
         val text: String,
-        val createdAtEpochMillis: Long? = null,
+        val isScratchpadSource: Boolean,
         val parentTitle: String? = null,
         val copyStepsFrom: StepTarget? = null,
         val stepCount: Int = 0,
     ) : TaskPromotionDialogState
 
     data class TaskForm(
-        val markCompleted: Boolean,
+        override val sourceId: Long,
         val titleInput: String,
         val date: LocalDate?,
         val today: LocalDate,
-        val sourceCreationDate: LocalDate?,
-        val sourceCreationMillis: Long?,
         val category: ResponsibilityCategory = ResponsibilityCategory.OTHER,
         val timeBlock: TimeBlock = TimeBlock.ANYTIME,
         val energyLevel: EnergyLevel = EnergyLevel.ANY,
@@ -74,104 +85,188 @@ sealed interface TaskPromotionDialogState {
         val saveError: String? = null,
         val isSaving: Boolean = false,
     ) : TaskPromotionDialogState
+
+    data class RoutineForm(
+        override val sourceId: Long,
+        val titleInput: String,
+        val cadenceKind: RoutineCadenceKind = RoutineCadenceKind.DAILY,
+        val selectedWeekdays: Set<DayOfWeek> =
+            setOf(DayOfWeek.MONDAY, DayOfWeek.WEDNESDAY, DayOfWeek.FRIDAY),
+        val intervalDaysInput: String = "3",
+        val category: ResponsibilityCategory = ResponsibilityCategory.PERSONAL,
+        val timeBlock: TimeBlock = TimeBlock.ANYTIME,
+        val energyLevel: EnergyLevel = EnergyLevel.ANY,
+        val notesInput: String,
+        val copyStepsFrom: StepTarget? = null,
+        val stepCount: Int = 0,
+        val titleError: String? = null,
+        val cadenceError: String? = null,
+        val saveError: String? = null,
+        val isSaving: Boolean = false,
+    ) : TaskPromotionDialogState
 }
 
-internal fun buildPromotionTaskForm(
+internal sealed interface PromotionValidationOutcome {
+    data class Invalid(val updatedDialog: TaskPromotionDialogState) : PromotionValidationOutcome
+
+    data class Ready(
+        val savingDialog: TaskPromotionDialogState,
+        val submit: suspend () -> Result<Unit>,
+    ) : PromotionValidationOutcome
+}
+
+internal fun preparePromotionSubmission(
+    repository: ResponsibilitiesRepository,
+    dialog: TaskPromotionDialogState,
+): PromotionValidationOutcome? =
+    when (dialog) {
+        is TaskPromotionDialogState.DestinationPicker -> null
+        is TaskPromotionDialogState.TaskForm -> {
+            when (
+                val validated =
+                    ResponsibilitiesPolicies.validateTaskInput(
+                        titleInput = dialog.titleInput,
+                        dueDate = dialog.date,
+                        category = dialog.category,
+                        timeBlock = dialog.timeBlock,
+                        energyLevel = dialog.energyLevel,
+                        notesInput = dialog.notesInput,
+                    )
+            ) {
+                is TaskValidationResult.Invalid ->
+                    PromotionValidationOutcome.Invalid(dialog.copy(titleError = validated.titleError))
+                is TaskValidationResult.Valid ->
+                    PromotionValidationOutcome.Ready(
+                        savingDialog = dialog.copy(isSaving = true, saveError = null),
+                        submit = {
+                            repository.createPromotedTask(
+                                title = validated.title,
+                                dueDate = validated.dueDate,
+                                category = validated.category,
+                                timeBlock = validated.timeBlock,
+                                energyLevel = validated.energyLevel,
+                                notes = validated.notes,
+                                completedOnDate = null,
+                                completedAtEpochMillis = null,
+                                copyStepsFrom = dialog.copyStepsFrom,
+                            )
+                        },
+                    )
+            }
+        }
+        is TaskPromotionDialogState.RoutineForm -> {
+            when (
+                val validated =
+                    ResponsibilitiesPolicies.validateRoutineInput(
+                        titleInput = dialog.titleInput,
+                        cadenceKind = dialog.cadenceKind,
+                        selectedWeekdays = dialog.selectedWeekdays,
+                        intervalDaysInput = dialog.intervalDaysInput,
+                        category = dialog.category,
+                        timeBlock = dialog.timeBlock,
+                        energyLevel = dialog.energyLevel,
+                        notesInput = dialog.notesInput,
+                    )
+            ) {
+                is RoutineValidationResult.Invalid ->
+                    PromotionValidationOutcome.Invalid(
+                        dialog.copy(
+                            titleError = validated.titleError,
+                            cadenceError = validated.cadenceError,
+                        ),
+                    )
+                is RoutineValidationResult.Valid ->
+                    PromotionValidationOutcome.Ready(
+                        savingDialog = dialog.copy(isSaving = true, saveError = null),
+                        submit = {
+                            repository.createPromotedRoutine(
+                                title = validated.title,
+                                cadence = validated.cadence,
+                                category = validated.category,
+                                timeBlock = validated.timeBlock,
+                                energyLevel = validated.energyLevel,
+                                notes = validated.notes,
+                                copyStepsFrom = dialog.copyStepsFrom,
+                            )
+                        },
+                    )
+            }
+        }
+    }
+
+internal fun TaskPromotionDialogState.withSaveFailure(message: String): TaskPromotionDialogState =
+    when (this) {
+        is TaskPromotionDialogState.DestinationPicker -> this
+        is TaskPromotionDialogState.TaskForm -> copy(isSaving = false, saveError = message)
+        is TaskPromotionDialogState.RoutineForm -> copy(isSaving = false, saveError = message)
+    }
+
+internal fun buildPromotionForm(
     picker: TaskPromotionDialogState.DestinationPicker,
     destination: TaskPromotionDestination,
     timeProvider: TimeProvider,
-): TaskPromotionDialogState.TaskForm {
-    val today = timeProvider.currentDate()
+): TaskPromotionDialogState {
     val prefill =
-        if (picker.createdAtEpochMillis != null) {
-            ResponsibilitiesPolicies.prefillTaskFromScratchpad(
-                text = picker.text,
-                createdAtEpochMillis = picker.createdAtEpochMillis,
-                zoneId = timeProvider.zoneId(),
-                today = today,
-                destination = destination,
-            )
+        if (picker.isScratchpadSource) {
+            ResponsibilitiesPolicies.prefillPromotionFromScratchpad(picker.text)
         } else {
-            ResponsibilitiesPolicies.prefillTaskFromStep(
+            ResponsibilitiesPolicies.prefillPromotionFromStep(
                 stepText = picker.text,
                 parentTitle = picker.parentTitle.orEmpty(),
-                today = today,
-                destination = destination,
             )
         }
-    return TaskPromotionDialogState.TaskForm(
-        markCompleted = destination == TaskPromotionDestination.COMPLETED_TASK,
-        titleInput = prefill.title,
-        date = prefill.completionDate ?: prefill.dueDate,
-        today = today,
-        sourceCreationDate = prefill.sourceCreationDate,
-        sourceCreationMillis = prefill.sourceCreationMillis,
-        notesInput = prefill.notes,
-        copyStepsFrom = picker.copyStepsFrom,
-        stepCount = picker.stepCount,
-    )
-}
-
-internal suspend fun submitPromotedTask(
-    repository: ResponsibilitiesRepository,
-    timeProvider: TimeProvider,
-    form: TaskPromotionDialogState.TaskForm,
-): Result<Unit> {
-    val validated =
-        ResponsibilitiesPolicies.validateTaskInput(
-            titleInput = form.titleInput,
-            dueDate = form.date,
-            category = form.category,
-            timeBlock = form.timeBlock,
-            energyLevel = form.energyLevel,
-            notesInput = form.notesInput,
-        )
-    check(validated is TaskValidationResult.Valid) { "Task input must be validated before submission." }
-    val completionDate = if (form.markCompleted) (validated.dueDate ?: form.today) else null
-    val completionMillis =
-        if (form.markCompleted) {
-            if (completionDate == form.sourceCreationDate && form.sourceCreationMillis != null) {
-                form.sourceCreationMillis
-            } else {
-                timeProvider.currentInstant().toEpochMilli()
-            }
-        } else {
-            null
-        }
-    return repository.createPromotedTask(
-        title = validated.title,
-        dueDate = validated.dueDate,
-        category = validated.category,
-        timeBlock = validated.timeBlock,
-        energyLevel = validated.energyLevel,
-        notes = validated.notes,
-        completedOnDate = completionDate,
-        completedAtEpochMillis = completionMillis,
-        copyStepsFrom = form.copyStepsFrom,
-    )
+    return when (destination) {
+        TaskPromotionDestination.ROUTINES ->
+            TaskPromotionDialogState.RoutineForm(
+                sourceId = picker.sourceId,
+                titleInput = prefill.title,
+                notesInput = prefill.notes,
+                copyStepsFrom = picker.copyStepsFrom,
+                stepCount = picker.stepCount,
+            )
+        TaskPromotionDestination.BACKLOG ->
+            TaskPromotionDialogState.TaskForm(
+                sourceId = picker.sourceId,
+                titleInput = prefill.title,
+                date = null,
+                today = timeProvider.currentDate(),
+                notesInput = prefill.notes,
+                copyStepsFrom = picker.copyStepsFrom,
+                stepCount = picker.stepCount,
+            )
+    }
 }
 
 @Composable
 internal fun TaskPromotionDialogHost(
     state: TaskPromotionDialogState,
     onSelectDestination: (TaskPromotionDestination) -> Unit,
-    onUpdateForm: ((TaskPromotionDialogState.TaskForm) -> TaskPromotionDialogState.TaskForm) -> Unit,
-    onSaveTask: () -> Unit,
+    onUpdateTaskForm: ((TaskPromotionDialogState.TaskForm) -> TaskPromotionDialogState.TaskForm) -> Unit,
+    onUpdateRoutineForm: ((TaskPromotionDialogState.RoutineForm) -> TaskPromotionDialogState.RoutineForm) -> Unit,
+    onSavePromotion: () -> Unit,
     onDismiss: () -> Unit,
 ) {
     when (state) {
         is TaskPromotionDialogState.DestinationPicker -> {
-            LogToDestinationPickerDialog(
+            MoveDestinationPickerDialog(
                 state = state,
                 onSelectDestination = onSelectDestination,
                 onDismiss = onDismiss,
             )
         }
         is TaskPromotionDialogState.TaskForm -> {
-            LogToTaskFormDialog(
+            MoveToBacklogFormDialog(
                 state = state,
-                onUpdateForm = onUpdateForm,
-                onSaveTask = onSaveTask,
+                onUpdateForm = onUpdateTaskForm,
+                onSaveTask = onSavePromotion,
+                onDismiss = onDismiss,
+            )
+        }
+        is TaskPromotionDialogState.RoutineForm -> {
+            MoveToRoutineFormDialog(
+                state = state,
+                onUpdateForm = onUpdateRoutineForm,
+                onSaveRoutine = onSavePromotion,
                 onDismiss = onDismiss,
             )
         }
@@ -179,7 +274,7 @@ internal fun TaskPromotionDialogHost(
 }
 
 @Composable
-private fun LogToDestinationPickerDialog(
+private fun MoveDestinationPickerDialog(
     state: TaskPromotionDialogState.DestinationPicker,
     onSelectDestination: (TaskPromotionDestination) -> Unit,
     onDismiss: () -> Unit,
@@ -190,31 +285,31 @@ private fun LogToDestinationPickerDialog(
         containerColor = MaterialTheme.colorScheme.surface,
         title = {
             Text(
-                text = "Log to Responsibilities",
+                text = "Move to Responsibilities",
                 style = MaterialTheme.typography.titleMedium,
             )
         },
         text = {
             Column(verticalArrangement = Arrangement.spacedBy(ProcessSpacing.sm)) {
                 Text(
-                    text = "Copy to a permanent Task while keeping the original entry here.",
+                    text = "Move as an uncompleted item while removing it from here.",
                     style = MaterialTheme.typography.bodySmall,
                     color = MaterialTheme.colorScheme.onSurfaceVariant,
                 )
                 DestinationOptionCard(
-                    title = "Active Task",
-                    subtitle = "Add to Today or Backlog (0 XP now; +25 XP on completion)",
-                    onClick = { onSelectDestination(TaskPromotionDestination.ACTIVE_TASK) },
+                    title = "Routines",
+                    subtitle = "Add as an uncompleted recurring Routine (0 XP now; +25 XP per completion)",
+                    onClick = { onSelectDestination(TaskPromotionDestination.ROUTINES) },
                 )
                 DestinationOptionCard(
-                    title = "Completed Task",
-                    subtitle = "Log as done for Dashboard & History (+25 XP)",
-                    onClick = { onSelectDestination(TaskPromotionDestination.COMPLETED_TASK) },
+                    title = "Backlog",
+                    subtitle = "Add as an uncompleted Task in Backlog (0 XP now; +25 XP on completion)",
+                    onClick = { onSelectDestination(TaskPromotionDestination.BACKLOG) },
                 )
                 if (state.stepCount > 0) {
                     val noun = if (state.stepCount == 1) "step" else "steps"
                     ProcessStatusBanner(
-                        message = "Also copies ${state.stepCount} attached $noun onto the new Task.",
+                        message = "Also moves ${state.stepCount} attached $noun onto the new item.",
                         tone = ProcessTone.Accent,
                     )
                 }
@@ -270,7 +365,7 @@ private fun DestinationOptionCard(
 }
 
 @Composable
-private fun LogToTaskFormDialog(
+private fun MoveToBacklogFormDialog(
     state: TaskPromotionDialogState.TaskForm,
     onUpdateForm: ((TaskPromotionDialogState.TaskForm) -> TaskPromotionDialogState.TaskForm) -> Unit,
     onSaveTask: () -> Unit,
@@ -281,8 +376,8 @@ private fun LogToTaskFormDialog(
     val notesFocus = remember { FocusRequester() }
 
     ProcessFormDialog(
-        title = if (state.markCompleted) "Log Completed Task" else "Log Active Task",
-        confirmLabel = if (state.markCompleted) "Log (+25 XP)" else "Save Task",
+        title = "Move to Backlog",
+        confirmLabel = "Move",
         onDismiss = onDismiss,
         onConfirm = onSaveTask,
         isSaving = state.isSaving,
@@ -291,7 +386,7 @@ private fun LogToTaskFormDialog(
         if (state.stepCount > 0) {
             val noun = if (state.stepCount == 1) "step" else "steps"
             ProcessStatusBanner(
-                message = "Copies ${state.stepCount} attached $noun; keeps original entry intact.",
+                message = "Moves ${state.stepCount} attached $noun and removes original entry.",
                 tone = ProcessTone.Accent,
             )
         }
@@ -309,24 +404,13 @@ private fun LogToTaskFormDialog(
             modifier = Modifier.fillMaxWidth(),
         )
         ProcessDateFieldRow(
-            label = if (state.markCompleted) "Completed Date" else "Due Date",
+            label = "Due Date",
             date = state.date,
             today = state.today,
             emptyLabel = "No due date",
             onPickDate = { showDatePicker = true },
             onQuickToday = { onUpdateForm { it.copy(date = state.today, saveError = null) } },
-            onQuickYesterday =
-                if (state.markCompleted) {
-                    { onUpdateForm { it.copy(date = state.today.minusDays(1), saveError = null) } }
-                } else {
-                    null
-                },
-            onClear =
-                if (state.markCompleted) {
-                    null
-                } else {
-                    { onUpdateForm { it.copy(date = null, saveError = null) } }
-                },
+            onClear = { onUpdateForm { it.copy(date = null, saveError = null) } },
         )
         ResponsibilityContextFields(
             categories = ResponsibilityCategory.taskCategories,

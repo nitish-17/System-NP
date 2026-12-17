@@ -40,6 +40,21 @@ object NavigationShellPolicy {
         return listOf(dashboardId) + normalized.filterNot { it == dashboardId }
     }
 
+    fun promoteNextActionsOnce(
+        pinned: List<ScreenId>,
+        nextActionsId: ScreenId = ScreenRegistry.NEXT_ACTIONS,
+        dashboardId: ScreenId = ScreenRegistry.DASHBOARD,
+        isKnownScreen: (ScreenId) -> Boolean = ScreenRegistry::contains,
+    ): List<ScreenId> {
+        val normalized = normalizePinnedScreenIds(pinned, isKnownScreen = isKnownScreen)
+        if (!isKnownScreen(nextActionsId) || nextActionsId in normalized) {
+            return normalized
+        }
+        val dashboardIndex = normalized.indexOf(dashboardId)
+        val insertIndex = if (dashboardIndex >= 0) dashboardIndex + 1 else normalized.size
+        return normalized.toMutableList().apply { add(insertIndex, nextActionsId) }
+    }
+
     fun pinScreen(
         currentPinned: List<ScreenId>,
         targetId: ScreenId,

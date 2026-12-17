@@ -1,9 +1,7 @@
 package com.np.process.domain.responsibilities
 
 import java.time.DayOfWeek
-import java.time.Instant
 import java.time.LocalDate
-import java.time.ZoneId
 import java.time.temporal.ChronoUnit
 
 sealed interface TaskValidationResult {
@@ -20,17 +18,13 @@ sealed interface TaskValidationResult {
 }
 
 enum class TaskPromotionDestination {
-    ACTIVE_TASK,
-    COMPLETED_TASK,
+    ROUTINES,
+    BACKLOG,
 }
 
-data class TaskPromotionPrefill(
+data class PromotionPrefill(
     val title: String,
     val notes: String,
-    val dueDate: LocalDate?,
-    val completionDate: LocalDate?,
-    val sourceCreationDate: LocalDate?,
-    val sourceCreationMillis: Long?,
 )
 
 sealed interface RoutineValidationResult {
@@ -73,7 +67,7 @@ object ResponsibilitiesPolicies {
         )
     }
 
-    // State: state/scratchpad.md#3-capabilities
+    // State: state/inbox.md#3-capabilities
     fun splitTextForTaskPromotion(rawText: String): Pair<String, String> {
         val lines =
             rawText
@@ -86,44 +80,19 @@ object ResponsibilitiesPolicies {
         return title to notes
     }
 
-    fun prefillTaskFromScratchpad(
-        text: String,
-        createdAtEpochMillis: Long,
-        zoneId: ZoneId,
-        today: LocalDate,
-        destination: TaskPromotionDestination,
-    ): TaskPromotionPrefill {
+    fun prefillPromotionFromScratchpad(text: String): PromotionPrefill {
         val (title, notes) = splitTextForTaskPromotion(text)
-        val entryDate = Instant.ofEpochMilli(createdAtEpochMillis).atZone(zoneId).toLocalDate()
-        return when (destination) {
-            TaskPromotionDestination.ACTIVE_TASK ->
-                TaskPromotionPrefill(
-                    title = title,
-                    notes = notes,
-                    dueDate = today,
-                    completionDate = null,
-                    sourceCreationDate = entryDate,
-                    sourceCreationMillis = createdAtEpochMillis,
-                )
-            TaskPromotionDestination.COMPLETED_TASK ->
-                TaskPromotionPrefill(
-                    title = title,
-                    notes = notes,
-                    dueDate = entryDate,
-                    completionDate = entryDate,
-                    sourceCreationDate = entryDate,
-                    sourceCreationMillis = createdAtEpochMillis,
-                )
-        }
+        return PromotionPrefill(
+            title = title,
+            notes = notes,
+        )
     }
 
     // State: state/steps.md#3-capabilities
-    fun prefillTaskFromStep(
+    fun prefillPromotionFromStep(
         stepText: String,
         parentTitle: String,
-        today: LocalDate,
-        destination: TaskPromotionDestination,
-    ): TaskPromotionPrefill {
+    ): PromotionPrefill {
         val (firstLine, extraLines) = splitTextForTaskPromotion(stepText)
         val trimmedParent = parentTitle.trim()
         val notes =
@@ -131,26 +100,10 @@ object ResponsibilitiesPolicies {
                 trimmedParent.takeIf { it.isNotEmpty() }?.let { "From: $it" },
                 extraLines.takeIf { it.isNotEmpty() },
             ).joinToString("\n\n")
-        return when (destination) {
-            TaskPromotionDestination.ACTIVE_TASK ->
-                TaskPromotionPrefill(
-                    title = firstLine,
-                    notes = notes,
-                    dueDate = today,
-                    completionDate = null,
-                    sourceCreationDate = null,
-                    sourceCreationMillis = null,
-                )
-            TaskPromotionDestination.COMPLETED_TASK ->
-                TaskPromotionPrefill(
-                    title = firstLine,
-                    notes = notes,
-                    dueDate = today,
-                    completionDate = today,
-                    sourceCreationDate = null,
-                    sourceCreationMillis = null,
-                )
-        }
+        return PromotionPrefill(
+            title = firstLine,
+            notes = notes,
+        )
     }
 
     fun validateRoutineInput(
@@ -253,10 +206,20 @@ object ResponsibilitiesPolicies {
         today: LocalDate,
         timeBlockFilter: TimeBlock? = null,
         energyFilter: EnergyLevel? = null,
+        categoryFilter: ResponsibilityCategory? = null,
     ): List<ResponsibilityTask> =
         tasks
             .filter { isTaskDueToday(it, today) }
-            .filter { matchesContext(it.timeBlock, it.energyLevel, timeBlockFilter, energyFilter) }
+            .filter {
+                matchesContext(
+                    itemTimeBlock = it.timeBlock,
+                    itemEnergyLevel = it.energyLevel,
+                    itemCategory = it.category,
+                    timeBlockFilter = timeBlockFilter,
+                    energyFilter = energyFilter,
+                    categoryFilter = categoryFilter,
+                )
+            }
             .sortedWith(
                 compareBy<ResponsibilityTask> { it.dueDate }
                     .thenBy { it.timeBlock.ordinal }
@@ -269,15 +232,44 @@ object ResponsibilitiesPolicies {
         today: LocalDate,
         timeBlockFilter: TimeBlock? = null,
         energyFilter: EnergyLevel? = null,
+        categoryFilter: ResponsibilityCategory? = null,
     ): List<ResponsibilityRoutine> =
         routines
             .filter { isRoutineDueOn(it, completions, today) }
-            .filter { matchesContext(it.timeBlock, it.energyLevel, timeBlockFilter, energyFilter) }
+            .filter {
+                matchesContext(
+                    itemTimeBlock = it.timeBlock,
+                    itemEnergyLevel = it.energyLevel,
+                    itemCategory = it.category,
+                    timeBlockFilter = timeBlockFilter,
+                    energyFilter = energyFilter,
+                    categoryFilter = categoryFilter,
+                )
+            }
             .sortedWith(
                 compareBy<ResponsibilityRoutine> { it.timeBlock.ordinal }
                     .thenBy { it.title.lowercase() }
                     .thenBy { it.id.value },
             )
+
+    fun filteredRoutines(
+        routines: List<ResponsibilityRoutine>,
+        timeBlockFilter: TimeBlock? = null,
+        energyFilter: EnergyLevel? = null,
+        categoryFilter: ResponsibilityCategory? = null,
+    ): List<ResponsibilityRoutine> =
+        routines
+            .filter {
+                matchesContext(
+                    itemTimeBlock = it.timeBlock,
+                    itemEnergyLevel = it.energyLevel,
+                    itemCategory = it.category,
+                    timeBlockFilter = timeBlockFilter,
+                    energyFilter = energyFilter,
+                    categoryFilter = categoryFilter,
+                )
+            }
+            .sortedBy { it.title.lowercase() }
 
     fun todayCompletedTasks(
         tasks: List<ResponsibilityTask>,
@@ -310,9 +302,22 @@ object ResponsibilitiesPolicies {
 
     fun activeBacklogTasks(
         tasks: List<ResponsibilityTask>,
+        timeBlockFilter: TimeBlock? = null,
+        energyFilter: EnergyLevel? = null,
+        categoryFilter: ResponsibilityCategory? = null,
     ): List<ResponsibilityTask> =
         tasks
             .filter { !it.isCompleted }
+            .filter {
+                matchesContext(
+                    itemTimeBlock = it.timeBlock,
+                    itemEnergyLevel = it.energyLevel,
+                    itemCategory = it.category,
+                    timeBlockFilter = timeBlockFilter,
+                    energyFilter = energyFilter,
+                    categoryFilter = categoryFilter,
+                )
+            }
             .sortedWith(
                 compareBy<ResponsibilityTask> { it.dueDate == null }
                     .thenBy { it.dueDate ?: LocalDate.MAX }
@@ -321,19 +326,35 @@ object ResponsibilitiesPolicies {
 
     fun completedBacklogTasks(
         tasks: List<ResponsibilityTask>,
+        timeBlockFilter: TimeBlock? = null,
+        energyFilter: EnergyLevel? = null,
+        categoryFilter: ResponsibilityCategory? = null,
     ): List<ResponsibilityTask> =
         tasks
             .filter { it.isCompleted }
+            .filter {
+                matchesContext(
+                    itemTimeBlock = it.timeBlock,
+                    itemEnergyLevel = it.energyLevel,
+                    itemCategory = it.category,
+                    timeBlockFilter = timeBlockFilter,
+                    energyFilter = energyFilter,
+                    categoryFilter = categoryFilter,
+                )
+            }
             .sortedByDescending { it.completedAtEpochMillis ?: it.updatedAtEpochMillis }
 
     private fun matchesContext(
         itemTimeBlock: TimeBlock,
         itemEnergyLevel: EnergyLevel,
+        itemCategory: ResponsibilityCategory,
         timeBlockFilter: TimeBlock?,
         energyFilter: EnergyLevel?,
+        categoryFilter: ResponsibilityCategory?,
     ): Boolean {
         val matchesTime = timeBlockFilter == null || itemTimeBlock == timeBlockFilter
         val matchesEnergy = energyFilter == null || itemEnergyLevel == energyFilter
-        return matchesTime && matchesEnergy
+        val matchesCategory = categoryFilter == null || itemCategory == categoryFilter
+        return matchesTime && matchesEnergy && matchesCategory
     }
 }

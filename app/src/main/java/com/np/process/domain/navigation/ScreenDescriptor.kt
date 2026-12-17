@@ -8,12 +8,12 @@ enum class ScreenKind {
 
 enum class ScreenIcon {
     DASHBOARD,
+    NEXT_ACTIONS,
     RESPONSIBILITIES,
     FOOD,
     MOVEMENT,
     MIND_JOURNAL,
     SCRATCHPAD,
-    ME,
     HOBBIES,
     FINANCES,
     GROWTH,

@@ -5,24 +5,17 @@ import com.np.process.data.finances.BillPaymentEntity
 import com.np.process.data.finances.FinancialAccountEntity
 import com.np.process.data.finances.RecurringBillEntity
 import com.np.process.data.food.MealEntryEntity
-import com.np.process.data.growth.CertTalkEntity
-import com.np.process.data.growth.LearningTopicEntity
-import com.np.process.data.growth.StudySessionEntity
-import com.np.process.data.growth.VentureEntity
-import com.np.process.data.growth.VentureUpdateEntity
-import com.np.process.data.hobbies.HobbyLessonEntity
-import com.np.process.data.hobbies.HobbyPracticeEntity
+import com.np.process.data.growth.AdventureFocusEntity
+import com.np.process.data.growth.AdventureSectionEntity
+import com.np.process.data.hobbies.HobbyFocusEntity
 import com.np.process.data.hobbies.HobbySectionEntity
-import com.np.process.data.me.EyesightSnapshotEntity
-import com.np.process.data.me.ProfileBaselineEntity
-import com.np.process.data.me.WeightSnapshotEntity
 import com.np.process.data.mind.JournalEntryEntity
 import com.np.process.data.mind.PersonalPrincipleEntity
 import com.np.process.data.mind.WritingPieceEntity
-import com.np.process.data.movement.MobilitySessionEntity
-import com.np.process.data.movement.MovementWorkoutItemEntity
+import com.np.process.data.movement.MovementFocusEntity
 import com.np.process.data.movement.RunningSessionEntity
-import com.np.process.data.movement.StrengthSessionEntity
+import com.np.process.data.nextactions.NextActionEntity
+import com.np.process.data.nextactions.NextActionTimeLogEntity
 import com.np.process.data.people.CatchUpLogEntity
 import com.np.process.data.people.OccasionEntity
 import com.np.process.data.people.PersonEntity
@@ -31,64 +24,31 @@ import com.np.process.data.responsibilities.ResponsibilityTaskEntity
 import com.np.process.data.responsibilities.RoutineCompletionEntity
 import com.np.process.data.scratchpad.ScratchpadEntity
 import com.np.process.data.steps.ItemStepEntity
+import com.np.process.domain.backup.BackupAdventureFocus
+import com.np.process.domain.backup.BackupAdventureSection
 import com.np.process.domain.backup.BackupBalanceSnapshot
 import com.np.process.domain.backup.BackupBillPayment
 import com.np.process.domain.backup.BackupCatchUpLog
-import com.np.process.domain.backup.BackupCertTalk
-import com.np.process.domain.backup.BackupEyesightSnapshot
 import com.np.process.domain.backup.BackupFinancialAccount
-import com.np.process.domain.backup.BackupHobbyLesson
-import com.np.process.domain.backup.BackupHobbyPractice
-import com.np.process.domain.backup.BackupMovementWorkoutItem
+import com.np.process.domain.backup.BackupHobbyFocus
 import com.np.process.domain.backup.BackupHobbySection
 import com.np.process.domain.backup.BackupItemStep
 import com.np.process.domain.backup.BackupJournalEntry
-import com.np.process.domain.backup.BackupLearningTopic
 import com.np.process.domain.backup.BackupMealEntry
-import com.np.process.domain.backup.BackupMobilitySession
+import com.np.process.domain.backup.BackupMovementFocus
+import com.np.process.domain.backup.BackupNextAction
+import com.np.process.domain.backup.BackupNextActionTimeLog
 import com.np.process.domain.backup.BackupOccasion
 import com.np.process.domain.backup.BackupPerson
 import com.np.process.domain.backup.BackupPersonalPrinciple
-import com.np.process.domain.backup.BackupProfileBaseline
 import com.np.process.domain.backup.BackupRecurringBill
 import com.np.process.domain.backup.BackupRoutine
 import com.np.process.domain.backup.BackupRoutineCompletion
 import com.np.process.domain.backup.BackupRunningSession
 import com.np.process.domain.backup.BackupScratchpadEntry
-import com.np.process.domain.backup.BackupStrengthSession
-import com.np.process.domain.backup.BackupStudySession
 import com.np.process.domain.backup.BackupTask
-import com.np.process.domain.backup.BackupVenture
-import com.np.process.domain.backup.BackupVentureUpdate
-import com.np.process.domain.backup.BackupWeightSnapshot
 import com.np.process.domain.backup.BackupWritingPiece
-
-internal fun ProfileBaselineEntity.toBackup() =
-    BackupProfileBaseline(
-        dateOfBirthEpochDay = dateOfBirthEpochDay,
-        heightCm = heightCm,
-        focusNote = focusNote,
-        lifeExpectancyYears = lifeExpectancyYears,
-    )
-
-internal fun BackupProfileBaseline.toEntity() =
-    ProfileBaselineEntity(
-        id = ProfileBaselineEntity.SINGLETON_ID,
-        dateOfBirthEpochDay = dateOfBirthEpochDay,
-        lifeExpectancyYears = lifeExpectancyYears,
-        heightCm = heightCm,
-        focusNote = focusNote,
-    )
-
-internal fun WeightSnapshotEntity.toBackup() = BackupWeightSnapshot(id, weightKg, dateEpochDay, note, updatedAtEpochMillis)
-
-internal fun BackupWeightSnapshot.toEntity() = WeightSnapshotEntity(id, weightKg, dateEpochDay, note, updatedAtEpochMillis)
-
-internal fun EyesightSnapshotEntity.toBackup() =
-    BackupEyesightSnapshot(id, dateEpochDay, leftSph, leftCyl, leftAxis, rightSph, rightCyl, rightAxis, note, updatedAtEpochMillis)
-
-internal fun BackupEyesightSnapshot.toEntity() =
-    EyesightSnapshotEntity(id, dateEpochDay, leftSph, leftCyl, leftAxis, rightSph, rightCyl, rightAxis, note, updatedAtEpochMillis)
+import com.np.process.domain.movement.MovementPolicies
 
 internal fun MealEntryEntity.toBackup() =
     BackupMealEntry(id, dateEpochDay, slotName, foodText, portionNote, timeMinuteOfDay, createdAtEpochMillis)
@@ -97,44 +57,53 @@ internal fun BackupMealEntry.toEntity() =
     MealEntryEntity(id, dateEpochDay, slotName, foodText, portionNote, timeMinuteOfDay, createdAtEpochMillis)
 
 internal fun RunningSessionEntity.toBackup() =
-    BackupRunningSession(id, dateEpochDay, distanceKm, durationMinutes, rpe, notes, updatedAtEpochMillis)
+    BackupRunningSession(
+        id = id,
+        dateEpochDay = dateEpochDay,
+        distanceKm = distanceKm,
+        durationMinutes = durationMinutes,
+        rpe = rpe,
+        notes = notes,
+        updatedAtEpochMillis = updatedAtEpochMillis,
+        paceMinPerKm =
+            if (paceMinPerKm > 0.0 && paceMinPerKm.isFinite()) {
+                paceMinPerKm
+            } else {
+                MovementPolicies.computePaceMinPerKm(durationMinutes, distanceKm)
+            },
+        createdAtEpochMillis = if (createdAtEpochMillis > 0L) createdAtEpochMillis else updatedAtEpochMillis,
+    )
 
 internal fun BackupRunningSession.toEntity() =
-    RunningSessionEntity(id, dateEpochDay, distanceKm, durationMinutes, rpe, notes, updatedAtEpochMillis)
+    RunningSessionEntity(
+        id = id,
+        dateEpochDay = dateEpochDay,
+        distanceKm = distanceKm,
+        durationMinutes = durationMinutes,
+        rpe = rpe,
+        notes = notes,
+        updatedAtEpochMillis = updatedAtEpochMillis,
+        paceMinPerKm =
+            paceMinPerKm?.takeIf { it > 0.0 && it.isFinite() }
+                ?: MovementPolicies.computePaceMinPerKm(durationMinutes, distanceKm),
+        createdAtEpochMillis = createdAtEpochMillis?.takeIf { it > 0L } ?: updatedAtEpochMillis,
+    )
 
-internal fun StrengthSessionEntity.toBackup() =
-    BackupStrengthSession(id, dateEpochDay, routineLabel, notes, rpe, updatedAtEpochMillis)
-
-internal fun BackupStrengthSession.toEntity() =
-    StrengthSessionEntity(id, dateEpochDay, routineLabel, notes, rpe, updatedAtEpochMillis)
-
-internal fun MobilitySessionEntity.toBackup() =
-    BackupMobilitySession(id, dateEpochDay, activityType, durationMinutes, notes, updatedAtEpochMillis)
-
-internal fun BackupMobilitySession.toEntity() =
-    MobilitySessionEntity(id, dateEpochDay, activityType, durationMinutes, notes, updatedAtEpochMillis)
-
-internal fun MovementWorkoutItemEntity.toBackup() =
-    BackupMovementWorkoutItem(
+internal fun MovementFocusEntity.toBackup() =
+    BackupMovementFocus(
         id = id,
         sectionName = sectionName,
-        title = title,
-        notes = notes,
-        isCompleted = isCompleted,
+        name = name,
         sortOrder = sortOrder,
-        completedAtEpochMillis = completedAtEpochMillis,
         updatedAtEpochMillis = updatedAtEpochMillis,
     )
 
-internal fun BackupMovementWorkoutItem.toEntity() =
-    MovementWorkoutItemEntity(
+internal fun BackupMovementFocus.toEntity() =
+    MovementFocusEntity(
         id = id,
         sectionName = sectionName,
-        title = title,
-        notes = notes,
-        isCompleted = isCompleted,
+        name = name,
         sortOrder = sortOrder,
-        completedAtEpochMillis = completedAtEpochMillis,
         updatedAtEpochMillis = updatedAtEpochMillis,
     )
 
@@ -158,36 +127,11 @@ internal fun HobbySectionEntity.toBackup() =
 internal fun BackupHobbySection.toEntity() =
     HobbySectionEntity(id, name, scheduleDaysCsv, sortOrder, updatedAtEpochMillis)
 
-internal fun HobbyLessonEntity.toBackup() =
-    BackupHobbyLesson(
-        id = id,
-        hobbyId = hobbyId,
-        hobbyName = "",
-        title = title,
-        notes = notes,
-        isCompleted = isCompleted,
-        sortOrder = sortOrder,
-        completedAtEpochMillis = completedAtEpochMillis,
-        updatedAtEpochMillis = updatedAtEpochMillis,
-    )
+internal fun HobbyFocusEntity.toBackup() =
+    BackupHobbyFocus(id, hobbyId, name, sortOrder, updatedAtEpochMillis)
 
-internal fun BackupHobbyLesson.toEntity(resolvedHobbyId: Long) =
-    HobbyLessonEntity(id, resolvedHobbyId, title, notes, isCompleted, sortOrder, completedAtEpochMillis, updatedAtEpochMillis)
-
-internal fun HobbyPracticeEntity.toBackup() =
-    BackupHobbyPractice(
-        id = id,
-        hobbyId = hobbyId,
-        hobbyName = "",
-        dateEpochDay = dateEpochDay,
-        durationMinutes = durationMinutes,
-        lessonTitle = lessonTitle,
-        notes = notes,
-        updatedAtEpochMillis = updatedAtEpochMillis,
-    )
-
-internal fun BackupHobbyPractice.toEntity(resolvedHobbyId: Long) =
-    HobbyPracticeEntity(id, resolvedHobbyId, dateEpochDay, durationMinutes, lessonTitle, notes, updatedAtEpochMillis)
+internal fun BackupHobbyFocus.toEntity() =
+    HobbyFocusEntity(id, hobbyId, name, sortOrder, updatedAtEpochMillis)
 
 internal fun ResponsibilityTaskEntity.toBackup() =
     BackupTask(
@@ -275,35 +219,17 @@ internal fun BillPaymentEntity.toBackup() =
 internal fun BackupBillPayment.toEntity() =
     BillPaymentEntity(id, billId, cycleKey, paidDateEpochDay, paidAtEpochMillis)
 
-internal fun LearningTopicEntity.toBackup() =
-    BackupLearningTopic(id, title, statusName, reference, notes, updatedAtEpochMillis)
+internal fun AdventureSectionEntity.toBackup() =
+    BackupAdventureSection(id, name, scheduleDaysCsv, sortOrder, updatedAtEpochMillis)
 
-internal fun BackupLearningTopic.toEntity() =
-    LearningTopicEntity(id, title, statusName, reference, notes, updatedAtEpochMillis)
+internal fun BackupAdventureSection.toEntity() =
+    AdventureSectionEntity(id, name, scheduleDaysCsv, sortOrder, updatedAtEpochMillis)
 
-internal fun StudySessionEntity.toBackup() =
-    BackupStudySession(id, dateEpochDay, durationMinutes, topicTitle, notes, updatedAtEpochMillis)
+internal fun AdventureFocusEntity.toBackup() =
+    BackupAdventureFocus(id, adventureId, name, sortOrder, updatedAtEpochMillis)
 
-internal fun BackupStudySession.toEntity() =
-    StudySessionEntity(id, dateEpochDay, durationMinutes, topicTitle, notes, updatedAtEpochMillis)
-
-internal fun VentureEntity.toBackup() =
-    BackupVenture(id, title, statusName, nextStep, notes, updatedAtEpochMillis)
-
-internal fun BackupVenture.toEntity() =
-    VentureEntity(id, title, statusName, nextStep, notes, updatedAtEpochMillis)
-
-internal fun VentureUpdateEntity.toBackup() =
-    BackupVentureUpdate(id, ventureId, dateEpochDay, summary, timeSpentMinutes, updatedAtEpochMillis)
-
-internal fun BackupVentureUpdate.toEntity() =
-    VentureUpdateEntity(id, ventureId, dateEpochDay, summary, timeSpentMinutes, updatedAtEpochMillis)
-
-internal fun CertTalkEntity.toBackup() =
-    BackupCertTalk(id, title, kindName, statusName, targetDateEpochDay, completedDateEpochDay, completedAtEpochMillis, notes, updatedAtEpochMillis)
-
-internal fun BackupCertTalk.toEntity() =
-    CertTalkEntity(id, title, kindName, statusName, targetDateEpochDay, completedDateEpochDay, completedAtEpochMillis, notes, updatedAtEpochMillis)
+internal fun BackupAdventureFocus.toEntity() =
+    AdventureFocusEntity(id, adventureId, name, sortOrder, updatedAtEpochMillis)
 
 internal fun PersonEntity.toBackup() =
     BackupPerson(id, name, circleName, relationship, cadenceDays, notes, updatedAtEpochMillis)
@@ -334,3 +260,53 @@ internal fun ItemStepEntity.toBackup() =
 
 internal fun BackupItemStep.toEntity() =
     ItemStepEntity(id, targetTypeName, targetId, text, sortOrder, modeName, isChecked, updatedAtEpochMillis)
+
+internal fun NextActionEntity.toBackup() =
+    BackupNextAction(
+        id = id,
+        action = action,
+        successCriteria = successCriteria,
+        estimateMinutes = estimateMinutes,
+        parentTypeName = parentTypeName,
+        parentId = parentId,
+        parentSnapshotTitle = parentSnapshotTitle,
+        queuePosition = queuePosition,
+        completedDateEpochDay = completedDateEpochDay,
+        completedAtEpochMillis = completedAtEpochMillis,
+        createdAtEpochMillis = createdAtEpochMillis,
+        updatedAtEpochMillis = updatedAtEpochMillis,
+    )
+
+internal fun BackupNextAction.toEntity() =
+    NextActionEntity(
+        id = id,
+        action = action,
+        successCriteria = successCriteria,
+        estimateMinutes = estimateMinutes,
+        parentTypeName = parentTypeName,
+        parentId = parentId,
+        parentSnapshotTitle = parentSnapshotTitle,
+        queuePosition = queuePosition,
+        completedDateEpochDay = completedDateEpochDay,
+        completedAtEpochMillis = completedAtEpochMillis,
+        createdAtEpochMillis = createdAtEpochMillis,
+        updatedAtEpochMillis = updatedAtEpochMillis,
+    )
+
+internal fun NextActionTimeLogEntity.toBackup() =
+    BackupNextActionTimeLog(
+        id = id,
+        nextActionId = nextActionId,
+        durationMinutes = durationMinutes,
+        loggedDateEpochDay = loggedDateEpochDay,
+        loggedAtEpochMillis = loggedAtEpochMillis,
+    )
+
+internal fun BackupNextActionTimeLog.toEntity() =
+    NextActionTimeLogEntity(
+        id = id,
+        nextActionId = nextActionId,
+        durationMinutes = durationMinutes,
+        loggedDateEpochDay = loggedDateEpochDay,
+        loggedAtEpochMillis = loggedAtEpochMillis,
+    )

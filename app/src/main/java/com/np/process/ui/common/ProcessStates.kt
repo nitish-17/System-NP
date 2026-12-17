@@ -88,7 +88,10 @@ fun ProcessErrorState(
                     color = ProcessTokens.colors.danger,
                     textAlign = TextAlign.Center,
                 )
-                Button(onClick = onRetry) {
+                Button(
+                    onClick = onRetry,
+                    shape = MaterialTheme.shapes.small,
+                ) {
                     Text(retryLabel)
                 }
             }
@@ -128,6 +131,7 @@ fun ProcessEmptyState(
             if (actionLabel != null && onAction != null) {
                 OutlinedButton(
                     onClick = onAction,
+                    shape = MaterialTheme.shapes.small,
                     modifier = Modifier.padding(top = 4.dp),
                 ) {
                     Text(actionLabel)

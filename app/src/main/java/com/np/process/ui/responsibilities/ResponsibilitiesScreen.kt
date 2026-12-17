@@ -12,6 +12,7 @@ import com.np.process.domain.steps.StepTarget
 import com.np.process.ui.common.ProcessErrorState
 import com.np.process.ui.common.ProcessInlineErrorBanner
 import com.np.process.ui.common.ProcessLoadingState
+import com.np.process.ui.steps.ItemInspectorTab
 import com.np.process.ui.theme.ProcessSpacing
 
 // State: state/responsibilities.md#4-screen-states
@@ -21,7 +22,7 @@ fun ResponsibilitiesScreen(
     activeSectionId: SectionId?,
     onEvent: (ResponsibilitiesEvent) -> Unit,
     modifier: Modifier = Modifier,
-    onOpenSteps: (StepTarget, String) -> Unit = { _, _ -> },
+    onOpenInspector: (StepTarget, String, String?, ItemInspectorTab) -> Unit = { _, _, _, _ -> },
 ) {
     when (uiState) {
         ResponsibilitiesUiState.Loading -> ProcessLoadingState(modifier = modifier)
@@ -52,11 +53,11 @@ fun ResponsibilitiesScreen(
 
                 when (activeSectionId) {
                     ScreenRegistry.RESPONSIBILITIES_SECTION_ROUTINES ->
-                        routinesSectionItems(state = uiState, onEvent = onEvent, onOpenSteps = onOpenSteps)
+                        routinesSectionItems(state = uiState, onEvent = onEvent, onOpenInspector = onOpenInspector)
                     ScreenRegistry.RESPONSIBILITIES_SECTION_BACKLOG ->
-                        backlogSectionItems(state = uiState, onEvent = onEvent, onOpenSteps = onOpenSteps)
+                        backlogSectionItems(state = uiState, onEvent = onEvent, onOpenInspector = onOpenInspector)
                     else ->
-                        todaySectionItems(state = uiState, onEvent = onEvent, onOpenSteps = onOpenSteps)
+                        todaySectionItems(state = uiState, onEvent = onEvent, onOpenInspector = onOpenInspector)
                 }
             }
 

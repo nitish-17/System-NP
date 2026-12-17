@@ -1,28 +1,31 @@
 package com.np.process.ui.growth
 
 import com.np.process.domain.TimeProvider
-import com.np.process.domain.growth.CertTalkId
-import com.np.process.domain.growth.CertTalkItem
-import com.np.process.domain.growth.CertTalkKind
-import com.np.process.domain.growth.CertTalkStatus
+import com.np.process.domain.growth.AdventureFocus
+import com.np.process.domain.growth.AdventureFocusId
+import com.np.process.domain.growth.AdventureFocusValidationResult
+import com.np.process.domain.growth.AdventureId
+import com.np.process.domain.growth.AdventureSection
 import com.np.process.domain.growth.GrowthLoadState
-import com.np.process.domain.growth.GrowthMinutes
+import com.np.process.domain.growth.GrowthPolicies
 import com.np.process.domain.growth.GrowthRepository
 import com.np.process.domain.growth.GrowthSummary
-import com.np.process.domain.growth.LearningTopic
-import com.np.process.domain.growth.LearningTopicId
-import com.np.process.domain.growth.LearningTopicStatus
-import com.np.process.domain.growth.StudySession
-import com.np.process.domain.growth.StudySessionId
-import com.np.process.domain.growth.Venture
-import com.np.process.domain.growth.VentureId
-import com.np.process.domain.growth.VentureStatus
-import com.np.process.domain.growth.VentureUpdate
-import com.np.process.domain.growth.VentureUpdateId
+import com.np.process.domain.nextactions.NextActionEstimate
+import com.np.process.domain.nextactions.NextActionHistoryLoadState
+import com.np.process.domain.nextactions.NextActionId
+import com.np.process.domain.nextactions.NextActionItem
+import com.np.process.domain.nextactions.NextActionParentItems
+import com.np.process.domain.nextactions.NextActionParentRef
+import com.np.process.domain.nextactions.NextActionParentStats
+import com.np.process.domain.nextactions.NextActionParentType
+import com.np.process.domain.nextactions.NextActionsParentLoadState
+import com.np.process.domain.nextactions.NextActionsQueueLoadState
+import com.np.process.domain.nextactions.NextActionsRepository
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.ExperimentalCoroutinesApi
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.MutableStateFlow
+import kotlinx.coroutines.flow.flowOf
 import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.test.UnconfinedTestDispatcher
@@ -38,6 +41,7 @@ import org.junit.Before
 import org.junit.Test
 import java.io.IOException
 import java.time.Clock
+import java.time.DayOfWeek
 import java.time.Instant
 import java.time.LocalDate
 import java.time.ZoneOffset
@@ -59,83 +63,171 @@ class GrowthViewModelTest {
     }
 
     @Test
-    fun topicsStudyVenturesAndCerts_workAcrossAllSections() =
+    fun dynamicAdventures_startEmptyCreateWithEmptyDaysRenameAndDeleteCleanly() =
         runTest {
             val repo = FakeGrowthRepository()
             val viewModel = GrowthViewModel(repo, TimeProvider(fixedClock))
+            val emittedEffects = mutableListOf<GrowthEffect>()
             backgroundScope.launch(UnconfinedTestDispatcher(testScheduler)) {
                 viewModel.uiState.collect {}
             }
-
-            // Topic + prefilled study session
-            viewModel.onEvent(GrowthEvent.OpenTopicEditor())
-            viewModel.onEvent(GrowthEvent.UpdateTopicTitle("Distributed Systems"))
-            viewModel.onEvent(GrowthEvent.SaveTopic)
-
-            viewModel.onEvent(GrowthEvent.OpenStudyEditor(prefillTopicTitle = "Distributed Systems"))
-            viewModel.onEvent(GrowthEvent.UpdateStudyDuration("40"))
-            viewModel.onEvent(GrowthEvent.SaveStudySession)
-
-            // Venture + update
-            viewModel.onEvent(GrowthEvent.OpenVentureEditor())
-            viewModel.onEvent(GrowthEvent.UpdateVentureTitle("Local CRM"))
-            viewModel.onEvent(GrowthEvent.SaveVenture)
-            val venture = (viewModel.uiState.value as GrowthUiState.Content).ventures.first()
-
-            viewModel.onEvent(GrowthEvent.OpenVentureUpdateEditor(venture))
-            viewModel.onEvent(GrowthEvent.UpdateVentureLogSummary("Built CSV export"))
-            viewModel.onEvent(GrowthEvent.SaveVentureUpdate)
-
-            // Cert/Talk mark done + reopen
-            viewModel.onEvent(GrowthEvent.OpenCertTalkEditor())
-            viewModel.onEvent(GrowthEvent.UpdateCertTitle("Compose Workshop"))
-            viewModel.onEvent(GrowthEvent.SaveCertTalk)
+            backgroundScope.launch(UnconfinedTestDispatcher(testScheduler)) {
+                viewModel.effects.collect { emittedEffects += it }
+            }
 
             var content = viewModel.uiState.value as GrowthUiState.Content
-            val cert = content.certTalks.first()
-            viewModel.onEvent(GrowthEvent.SetCertTalkDone(cert.id, done = true))
-            content = viewModel.uiState.value as GrowthUiState.Content
-            assertTrue(content.certTalks.first().isDone)
-            assertEquals(LocalDate.of(2026, 12, 8), content.certTalks.first().completedOnDate)
+            assertTrue(content.sections.isEmpty())
 
-            viewModel.onEvent(GrowthEvent.SetCertTalkDone(cert.id, done = false))
+            // Create App Dev -> starts with no weekdays selected and emits selection effect
+            viewModel.onEvent(GrowthEvent.OpenAdventureEditor())
+            viewModel.onEvent(GrowthEvent.UpdateAdventureName("App Dev"))
+            viewModel.onEvent(GrowthEvent.SaveAdventure)
             content = viewModel.uiState.value as GrowthUiState.Content
-            assertNull(content.certTalks.first().completedOnDate)
+            assertNull(content.activeEditor)
+            val appDev = content.sections.single { it.name == "App Dev" }
+            assertTrue(appDev.scheduleDays.isEmpty())
+            assertEquals(listOf(GrowthEffect.SelectSection(appDev.sectionId)), emittedEffects)
+
+            // Adding duplicate adventure stays in editor with validation error
+            viewModel.onEvent(GrowthEvent.OpenAdventureEditor())
+            viewModel.onEvent(GrowthEvent.UpdateAdventureName(" app dev "))
+            viewModel.onEvent(GrowthEvent.SaveAdventure)
+            content = viewModel.uiState.value as GrowthUiState.Content
+            assertNotNull((content.activeEditor as ActiveGrowthEditor.SectionEditor).nameError)
+            viewModel.onEvent(GrowthEvent.CloseEditor)
+
+            // Rename App Dev -> Mobile App
+            viewModel.onEvent(GrowthEvent.OpenAdventureEditor(appDev))
+            viewModel.onEvent(GrowthEvent.UpdateAdventureName("Mobile App"))
+            viewModel.onEvent(GrowthEvent.SaveAdventure)
+            content = viewModel.uiState.value as GrowthUiState.Content
+            val renamed = content.sections.single { it.id == appDev.id }
+            assertEquals("Mobile App", renamed.name)
+
+            // Add a focus, then delete adventure -> removes focuses cleanly
+            viewModel.onEvent(GrowthEvent.OpenFocusEditor(renamed))
+            viewModel.onEvent(GrowthEvent.UpdateFocusName("UI"))
+            viewModel.onEvent(GrowthEvent.SaveFocus)
+            content = viewModel.uiState.value as GrowthUiState.Content
+            assertEquals(1, content.focuses.count { it.adventureId == renamed.id })
+
+            viewModel.onEvent(GrowthEvent.RequestDeleteAdventure(renamed))
+            viewModel.onEvent(GrowthEvent.ConfirmDelete)
+            content = viewModel.uiState.value as GrowthUiState.Content
+            assertTrue(content.sections.isEmpty())
+            assertTrue(content.focuses.isEmpty())
         }
 
     @Test
-    fun validationAndWriteFailure_preserveInput() =
+    fun focusCrudPracticeScheduleAndNextActions_updateSelectionAndErrorPreservation() =
         runTest {
             val repo = FakeGrowthRepository()
-            val viewModel = GrowthViewModel(repo, TimeProvider(fixedClock))
+            val nextActionsRepo = FakeGrowthNextActionsRepository()
+            val viewModel = GrowthViewModel(repo, TimeProvider(fixedClock), nextActionsRepo)
             backgroundScope.launch(UnconfinedTestDispatcher(testScheduler)) {
                 viewModel.uiState.collect {}
             }
 
-            viewModel.onEvent(GrowthEvent.OpenVentureEditor())
-            viewModel.onEvent(GrowthEvent.SaveVenture)
+            viewModel.onEvent(GrowthEvent.OpenAdventureEditor())
+            viewModel.onEvent(GrowthEvent.UpdateAdventureName("App Dev"))
+            viewModel.onEvent(GrowthEvent.SaveAdventure)
             var content = viewModel.uiState.value as GrowthUiState.Content
-            assertNotNull((content.activeEditor as ActiveGrowthEditor.VentureEditor).titleError)
+            val appDev = content.sections.first()
 
-            repo.failWrites = true
-            viewModel.onEvent(GrowthEvent.UpdateVentureTitle("Side Bet"))
-            viewModel.onEvent(GrowthEvent.SaveVenture)
+            // Toggle Tuesday on for App Dev
+            viewModel.onEvent(GrowthEvent.TogglePracticeDay(appDev.id, DayOfWeek.TUESDAY))
             content = viewModel.uiState.value as GrowthUiState.Content
-            val failed = content.activeEditor as ActiveGrowthEditor.VentureEditor
-            assertEquals("Side Bet", failed.titleInput)
-            assertNotNull(failed.saveError)
+            assertEquals(
+                setOf(DayOfWeek.TUESDAY),
+                content.sections.first { it.id == appDev.id }.scheduleDays,
+            )
+
+            // Add focus sub-tabs and verify auto-selection
+            viewModel.onEvent(GrowthEvent.OpenFocusEditor(appDev))
+            viewModel.onEvent(GrowthEvent.UpdateFocusName("UI"))
+            viewModel.onEvent(GrowthEvent.SaveFocus)
+            content = viewModel.uiState.value as GrowthUiState.Content
+            val uiFocus = content.focuses.single { it.name == "UI" }
+            assertEquals(uiFocus.id, content.selectedFocusIds[appDev.id])
+
+            // Save failure preserves editor input and saveError
+            viewModel.onEvent(GrowthEvent.OpenFocusEditor(appDev))
+            repo.failWrites = true
+            viewModel.onEvent(GrowthEvent.UpdateFocusName("Backend"))
+            viewModel.onEvent(GrowthEvent.SaveFocus)
+            content = viewModel.uiState.value as GrowthUiState.Content
+            val failedEditor = content.activeEditor as ActiveGrowthEditor.FocusEditor
+            assertEquals("Backend", failedEditor.nameInput)
+            assertNotNull(failedEditor.saveError)
 
             repo.failWrites = false
-            viewModel.onEvent(GrowthEvent.SaveVenture)
+            viewModel.onEvent(GrowthEvent.SaveFocus)
             content = viewModel.uiState.value as GrowthUiState.Content
             assertNull(content.activeEditor)
-            assertEquals(1, content.ventures.size)
+            val backendFocus = content.focuses.single { it.name == "Backend" }
+            assertEquals(backendFocus.id, content.selectedFocusIds[appDev.id])
+
+            // Attach queued & completed Next-Actions
+            viewModel.onEvent(GrowthEvent.SelectFocus(appDev.id, uiFocus.id))
+            nextActionsRepo.emitItems(
+                mapOf(
+                    uiFocus.id.value to
+                        NextActionParentItems(
+                            queued =
+                                listOf(
+                                    adventureNextAction(
+                                        id = 1L,
+                                        focusId = uiFocus.id,
+                                        action = "Polish dashboard layout",
+                                        completedDate = null,
+                                        queuePos = 1,
+                                    ),
+                                ),
+                            completed =
+                                listOf(
+                                    adventureNextAction(
+                                        id = 2L,
+                                        focusId = uiFocus.id,
+                                        action = "Extract shared focus card",
+                                        completedDate = LocalDate.of(2026, 12, 8),
+                                        queuePos = null,
+                                    ),
+                                ),
+                        ),
+                ),
+            )
+            content = viewModel.uiState.value as GrowthUiState.Content
+            val focusItems = content.focusNextActionsByFocusId[uiFocus.id.value]!!
+            assertEquals(1, focusItems.queued.size)
+            assertEquals(1, focusItems.completed.size)
         }
+
+    private fun adventureNextAction(
+        id: Long,
+        focusId: AdventureFocusId,
+        action: String,
+        completedDate: LocalDate?,
+        queuePos: Int?,
+    ) = NextActionItem(
+        id = NextActionId(id),
+        action = action,
+        successCriteria = "Clean on 720x1080",
+        estimate = NextActionEstimate.MIN_30,
+        parent = NextActionParentRef(NextActionParentType.ADVENTURE_FOCUS, focusId.value),
+        parentSnapshotTitle = "App Dev · UI",
+        queuePosition = queuePos,
+        timeLogs = emptyList(),
+        completedDate = completedDate,
+        completedAtEpochMillis = completedDate?.let { 1_000L },
+        createdAtEpochMillis = 100L,
+        updatedAtEpochMillis = 100L,
+    )
 }
 
 private class FakeGrowthRepository : GrowthRepository {
     private val summary = MutableStateFlow(GrowthSummary())
-    private var nextId = 1L
+    private var nextSectionId = 1L
+    private var nextFocusId = 1L
     var failWrites = false
 
     override val growthState: Flow<GrowthLoadState> =
@@ -143,172 +235,186 @@ private class FakeGrowthRepository : GrowthRepository {
 
     override fun retryLoad() = Unit
 
-    override suspend fun upsertTopic(
-        id: LearningTopicId?,
-        title: String,
-        status: LearningTopicStatus,
-        reference: String?,
-        notes: String?,
+    override suspend fun createAdventureSection(name: String): Result<AdventureId> {
+        if (failWrites) return Result.failure(IOException("disk error"))
+        val newId = AdventureId(nextSectionId++)
+        val nextSortOrder = (summary.value.sections.maxOfOrNull { it.sortOrder } ?: -1) + 1
+        summary.value =
+            summary.value.copy(
+                sections =
+                    summary.value.sections +
+                        AdventureSection(
+                            id = newId,
+                            name = name,
+                            scheduleDays = emptySet(),
+                            sortOrder = nextSortOrder,
+                            updatedAtEpochMillis = 900L,
+                        ),
+            )
+        return Result.success(newId)
+    }
+
+    override suspend fun renameAdventureSection(
+        id: AdventureId,
+        name: String,
     ): Result<Unit> {
-        if (failWrites) return Result.failure(IOException("disk error"))
-        val current = summary.value.topics.toMutableList()
-        if (id == null) {
-            current += LearningTopic(LearningTopicId(nextId++), title, status, reference, notes, 1_000L)
-        } else {
-            val idx = current.indexOfFirst { it.id == id }
-            if (idx >= 0) current[idx] = current[idx].copy(title = title, status = status, reference = reference, notes = notes)
-        }
-        summary.value = summary.value.copy(topics = current)
-        return Result.success(Unit)
-    }
-
-    override suspend fun setTopicStatus(
-        id: LearningTopicId,
-        status: LearningTopicStatus,
-    ): Result<Unit> {
-        if (failWrites) return Result.failure(IOException("disk error"))
-        summary.value = summary.value.copy(topics = summary.value.topics.map { if (it.id == id) it.copy(status = status) else it })
-        return Result.success(Unit)
-    }
-
-    override suspend fun deleteTopic(id: LearningTopicId): Result<Unit> {
-        if (failWrites) return Result.failure(IOException("disk error"))
-        summary.value = summary.value.copy(topics = summary.value.topics.filterNot { it.id == id })
-        return Result.success(Unit)
-    }
-
-    override suspend fun upsertStudySession(
-        id: StudySessionId?,
-        date: LocalDate,
-        durationMinutes: GrowthMinutes?,
-        topicTitle: String?,
-        notes: String?,
-    ): Result<Unit> {
-        if (failWrites) return Result.failure(IOException("disk error"))
-        val current = summary.value.studySessions.toMutableList()
-        if (id == null) {
-            current += StudySession(StudySessionId(nextId++), date, durationMinutes, topicTitle, notes, 2_000L)
-        } else {
-            val idx = current.indexOfFirst { it.id == id }
-            if (idx >= 0) {
-                current[idx] = current[idx].copy(date = date, durationMinutes = durationMinutes, topicTitle = topicTitle, notes = notes)
-            }
-        }
-        summary.value = summary.value.copy(studySessions = current)
-        return Result.success(Unit)
-    }
-
-    override suspend fun deleteStudySession(id: StudySessionId): Result<Unit> {
-        if (failWrites) return Result.failure(IOException("disk error"))
-        summary.value = summary.value.copy(studySessions = summary.value.studySessions.filterNot { it.id == id })
-        return Result.success(Unit)
-    }
-
-    override suspend fun upsertVenture(
-        id: VentureId?,
-        title: String,
-        status: VentureStatus,
-        nextStep: String?,
-        notes: String?,
-    ): Result<Unit> {
-        if (failWrites) return Result.failure(IOException("disk error"))
-        val current = summary.value.ventures.toMutableList()
-        if (id == null) {
-            current += Venture(VentureId(nextId++), title, status, nextStep, notes, 3_000L)
-        } else {
-            val idx = current.indexOfFirst { it.id == id }
-            if (idx >= 0) current[idx] = current[idx].copy(title = title, status = status, nextStep = nextStep, notes = notes)
-        }
-        summary.value = summary.value.copy(ventures = current)
-        return Result.success(Unit)
-    }
-
-    override suspend fun deleteVenture(id: VentureId): Result<Unit> {
         if (failWrites) return Result.failure(IOException("disk error"))
         summary.value =
             summary.value.copy(
-                ventures = summary.value.ventures.filterNot { it.id == id },
-                ventureUpdates = summary.value.ventureUpdates.filterNot { it.ventureId == id },
+                sections =
+                    summary.value.sections.map {
+                        if (it.id == id) it.copy(name = name, updatedAtEpochMillis = 950L) else it
+                    },
             )
         return Result.success(Unit)
     }
 
-    override suspend fun upsertVentureUpdate(
-        id: VentureUpdateId?,
-        ventureId: VentureId,
-        date: LocalDate,
-        summary: String,
-        timeSpentMinutes: GrowthMinutes?,
-    ): Result<Unit> {
+    override suspend fun deleteAdventureSection(id: AdventureId): Result<Unit> {
         if (failWrites) return Result.failure(IOException("disk error"))
-        val current = this.summary.value.ventureUpdates.toMutableList()
-        if (id == null) {
-            current += VentureUpdate(VentureUpdateId(nextId++), ventureId, date, summary, timeSpentMinutes, 4_000L)
-        } else {
-            val idx = current.indexOfFirst { it.id == id }
-            if (idx >= 0) current[idx] = current[idx].copy(date = date, summary = summary, timeSpentMinutes = timeSpentMinutes)
-        }
-        this.summary.value = this.summary.value.copy(ventureUpdates = current)
+        summary.value =
+            summary.value.copy(
+                sections = summary.value.sections.filterNot { it.id == id },
+                focuses = summary.value.focuses.filterNot { it.adventureId == id },
+            )
         return Result.success(Unit)
     }
 
-    override suspend fun deleteVentureUpdate(id: VentureUpdateId): Result<Unit> {
-        if (failWrites) return Result.failure(IOException("disk error"))
-        summary.value = summary.value.copy(ventureUpdates = summary.value.ventureUpdates.filterNot { it.id == id })
-        return Result.success(Unit)
-    }
-
-    override suspend fun upsertCertTalk(
-        id: CertTalkId?,
-        title: String,
-        kind: CertTalkKind,
-        status: CertTalkStatus,
-        targetDate: LocalDate?,
-        notes: String?,
-        today: LocalDate,
-    ): Result<Unit> {
-        if (failWrites) return Result.failure(IOException("disk error"))
-        val current = summary.value.certTalks.toMutableList()
-        val doneDate = if (status == CertTalkStatus.DONE) today else null
-        if (id == null) {
-            current += CertTalkItem(CertTalkId(nextId++), title, kind, status, targetDate, doneDate, if (doneDate != null) 5_000L else null, notes, 5_000L)
-        } else {
-            val idx = current.indexOfFirst { it.id == id }
-            if (idx >= 0) {
-                current[idx] = current[idx].copy(title = title, kind = kind, status = status, targetDate = targetDate, completedOnDate = doneDate, notes = notes)
-            }
-        }
-        summary.value = summary.value.copy(certTalks = current)
-        return Result.success(Unit)
-    }
-
-    override suspend fun setCertTalkDone(
-        id: CertTalkId,
-        done: Boolean,
-        today: LocalDate,
+    override suspend fun togglePracticeDay(
+        adventureId: AdventureId,
+        day: DayOfWeek,
     ): Result<Unit> {
         if (failWrites) return Result.failure(IOException("disk error"))
         summary.value =
             summary.value.copy(
-                certTalks =
-                    summary.value.certTalks.map {
-                        if (it.id == id) {
-                            it.copy(
-                                status = if (done) CertTalkStatus.DONE else CertTalkStatus.PREPARING,
-                                completedOnDate = if (done) today else null,
-                                completedAtEpochMillis = if (done) 6_000L else null,
-                            )
+                sections =
+                    summary.value.sections.map { section ->
+                        if (section.id != adventureId) {
+                            section
                         } else {
-                            it
+                            val updated = if (day in section.scheduleDays) section.scheduleDays - day else section.scheduleDays + day
+                            section.copy(scheduleDays = updated)
                         }
                     },
             )
         return Result.success(Unit)
     }
 
-    override suspend fun deleteCertTalk(id: CertTalkId): Result<Unit> {
+    override suspend fun createFocus(
+        adventureId: AdventureId,
+        name: String,
+    ): Result<AdventureFocusId> {
         if (failWrites) return Result.failure(IOException("disk error"))
-        summary.value = summary.value.copy(certTalks = summary.value.certTalks.filterNot { it.id == id })
+        val adventure = summary.value.sections.firstOrNull { it.id == adventureId }
+            ?: return Result.failure(IllegalArgumentException("Unknown adventure"))
+        val validation = GrowthPolicies.validateFocusName(name, adventureId, adventure.name, summary.value.focuses)
+        if (validation is AdventureFocusValidationResult.Invalid) {
+            return Result.failure(IllegalArgumentException(validation.nameError))
+        }
+        val id = AdventureFocusId(nextFocusId++)
+        val nextOrder = (summary.value.focuses.filter { it.adventureId == adventureId }.maxOfOrNull { it.sortOrder } ?: -1) + 1
+        summary.value =
+            summary.value.copy(
+                focuses =
+                    summary.value.focuses +
+                        AdventureFocus(
+                            id = id,
+                            adventureId = adventureId,
+                            name = (validation as AdventureFocusValidationResult.Valid).name,
+                            sortOrder = nextOrder,
+                            updatedAtEpochMillis = 900L,
+                        ),
+            )
+        return Result.success(id)
+    }
+
+    override suspend fun renameFocus(
+        id: AdventureFocusId,
+        name: String,
+    ): Result<Unit> {
+        if (failWrites) return Result.failure(IOException("disk error"))
+        summary.value =
+            summary.value.copy(
+                focuses =
+                    summary.value.focuses.map {
+                        if (it.id == id) it.copy(name = name, updatedAtEpochMillis = 950L) else it
+                    },
+            )
         return Result.success(Unit)
     }
+
+    override suspend fun deleteFocus(id: AdventureFocusId): Result<Unit> {
+        if (failWrites) return Result.failure(IOException("disk error"))
+        summary.value =
+            summary.value.copy(focuses = summary.value.focuses.filterNot { it.id == id })
+        return Result.success(Unit)
+    }
+}
+
+private class FakeGrowthNextActionsRepository : NextActionsRepository {
+    private val items = MutableStateFlow<Map<Long, NextActionParentItems>>(emptyMap())
+
+    fun emitItems(map: Map<Long, NextActionParentItems>) {
+        items.value = map
+    }
+
+    override val activeQueueState: Flow<NextActionsQueueLoadState> = flowOf(NextActionsQueueLoadState.Loading)
+
+    override fun retryQueueLoad() = Unit
+
+    override fun observeHistoryWindow(
+        today: LocalDate,
+        chunkCount: Int,
+    ): Flow<NextActionHistoryLoadState> = flowOf(NextActionHistoryLoadState.Loading)
+
+    override fun retryHistoryLoad() = Unit
+
+    override fun observeForParent(parent: NextActionParentRef): Flow<NextActionsParentLoadState> =
+        flowOf(NextActionsParentLoadState.Loading)
+
+    override fun observeItemsByParentType(parentType: NextActionParentType): Flow<Map<Long, NextActionParentItems>> =
+        items
+
+    override fun observeParentStats(parentType: NextActionParentType): Flow<Map<Long, NextActionParentStats>> =
+        flowOf(emptyMap())
+
+    override fun retryParentLoad() = Unit
+
+    override suspend fun createNextAction(
+        action: String,
+        successCriteria: String,
+        estimate: NextActionEstimate,
+        parent: NextActionParentRef?,
+        parentSnapshotTitle: String?,
+        targetPosition1Based: Int?,
+    ): Result<Unit> = error("unused")
+
+    override suspend fun updateNextAction(
+        id: NextActionId,
+        action: String,
+        successCriteria: String,
+        estimate: NextActionEstimate,
+    ): Result<Unit> = error("unused")
+
+    override suspend fun moveToPosition(
+        id: NextActionId,
+        targetPosition1Based: Int,
+    ): Result<Unit> = error("unused")
+
+    override suspend fun moveByDelta(
+        id: NextActionId,
+        moveUp: Boolean,
+    ): Result<Unit> = error("unused")
+
+    override suspend fun logPartialAndRequeue(
+        id: NextActionId,
+        minutes: Int,
+        targetPosition1Based: Int?,
+    ): Result<Unit> = error("unused")
+
+    override suspend fun completeHeadAction(
+        id: NextActionId,
+        finalMinutes: Int,
+    ): Result<Unit> = error("unused")
+
+    override suspend fun deleteNextAction(id: NextActionId): Result<Unit> = error("unused")
 }

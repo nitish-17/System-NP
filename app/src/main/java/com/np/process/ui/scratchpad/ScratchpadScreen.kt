@@ -35,10 +35,13 @@ import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import com.np.process.domain.nextactions.NextActionParentRef
+import com.np.process.domain.nextactions.NextActionParentStats
+import com.np.process.domain.nextactions.NextActionParentType
+import com.np.process.domain.nextactions.NextActionsPolicies
 import com.np.process.domain.scratchpad.ScratchpadEntry
 import com.np.process.domain.scratchpad.ScratchpadEntryMode
 import com.np.process.domain.scratchpad.ScratchpadPolicies
-import com.np.process.domain.steps.StepsPolicies
 import com.np.process.ui.common.ProcessCheckbox
 import com.np.process.ui.common.ProcessErrorState
 import com.np.process.ui.common.ProcessInlineErrorBanner
@@ -46,18 +49,20 @@ import com.np.process.ui.common.ProcessLoadingState
 import com.np.process.ui.common.ProcessPaperInputBar
 import com.np.process.ui.common.ProcessPaperTopBar
 import com.np.process.ui.responsibilities.TaskPromotionDialogHost
+import com.np.process.ui.steps.ItemInspectorTab
 import com.np.process.ui.theme.ProcessSpacing
 import com.np.process.ui.theme.ProcessTokens
 import com.np.process.ui.theme.tabular
 import java.time.ZoneId
 
-// State: state/scratchpad.md#4-screen-states
+// State: state/inbox.md#4-screen-states
 @Composable
 fun ScratchpadScreen(
     uiState: ScratchpadUiState,
     onEvent: (ScratchpadEvent) -> Unit,
     modifier: Modifier = Modifier,
-    onOpenSteps: (ScratchpadEntry) -> Unit = {},
+    onOpenInspector: (ScratchpadEntry, ItemInspectorTab) -> Unit = { _, _ -> },
+    onSliceEntry: (String, NextActionParentRef, String) -> Unit = { _, _, _ -> },
 ) {
     when (uiState) {
         ScratchpadUiState.Loading -> ProcessLoadingState(modifier = modifier)
@@ -71,18 +76,30 @@ fun ScratchpadScreen(
             ScratchpadContent(
                 state = uiState,
                 onEvent = onEvent,
-                onOpenSteps = onOpenSteps,
+                onOpenInspector = onOpenInspector,
                 modifier = modifier,
             )
             uiState.editingEntry?.let { editor ->
-                ScratchpadEditDialog(editor = editor, onEvent = onEvent)
+                ScratchpadEditDialog(
+                    editor = editor,
+                    onSliceEntry = { entryId, text ->
+                        onEvent(ScratchpadEvent.CloseEditEntry)
+                        onSliceEntry(
+                            text,
+                            NextActionParentRef(NextActionParentType.SCRATCHPAD_ENTRY, entryId.value),
+                            text,
+                        )
+                    },
+                    onEvent = onEvent,
+                )
             }
             uiState.promotionDialog?.let { promotion ->
                 TaskPromotionDialogHost(
                     state = promotion,
                     onSelectDestination = { dest -> onEvent(ScratchpadEvent.SelectLogDestination(dest)) },
-                    onUpdateForm = { transform -> onEvent(ScratchpadEvent.UpdatePromotionForm(transform)) },
-                    onSaveTask = { onEvent(ScratchpadEvent.SavePromotionTask) },
+                    onUpdateTaskForm = { transform -> onEvent(ScratchpadEvent.UpdatePromotionTaskForm(transform)) },
+                    onUpdateRoutineForm = { transform -> onEvent(ScratchpadEvent.UpdatePromotionRoutineForm(transform)) },
+                    onSavePromotion = { onEvent(ScratchpadEvent.SavePromotion) },
                     onDismiss = { onEvent(ScratchpadEvent.ClosePromotionDialog) },
                 )
             }
@@ -101,7 +118,7 @@ fun ScratchpadScreen(
 private fun ScratchpadContent(
     state: ScratchpadUiState.Content,
     onEvent: (ScratchpadEvent) -> Unit,
-    onOpenSteps: (ScratchpadEntry) -> Unit,
+    onOpenInspector: (ScratchpadEntry, ItemInspectorTab) -> Unit,
     modifier: Modifier = Modifier,
 ) {
     val listState = rememberLazyListState()
@@ -172,14 +189,22 @@ private fun ScratchpadContent(
                     key = { _, entry -> entry.id.value },
                     contentType = { _, _ -> "scratchpad_entry" },
                 ) { index, entry ->
+                    val stepCount = state.stepCountsByEntryId[entry.id.value] ?: 0
+                    val nextActionStats = state.nextActionStatsByEntryId[entry.id.value] ?: NextActionParentStats()
+                    val preferredTab =
+                        if (nextActionStats.totalCount > 0 && stepCount == 0) {
+                            ItemInspectorTab.NEXT_ACTIONS
+                        } else {
+                            ItemInspectorTab.STEPS
+                        }
                     ScratchpadEntryRow(
                         entry = entry,
-                        stepCount = state.stepCountsByEntryId[entry.id.value] ?: 0,
+                        stepCount = stepCount,
+                        nextActionStats = nextActionStats,
                         zoneId = zoneId,
                         onToggleMode = { onEvent(ScratchpadEvent.ToggleMode(entry.id)) },
                         onToggleChecked = { onEvent(ScratchpadEvent.ToggleChecked(entry.id)) },
-                        onEdit = { onEvent(ScratchpadEvent.OpenEditEntry(entry)) },
-                        onLongPress = { onOpenSteps(entry) },
+                        onOpenInspector = { onOpenInspector(entry, preferredTab) },
                     )
                     if (index < state.entries.lastIndex) {
                         HorizontalDivider(
@@ -208,19 +233,19 @@ private fun ScratchpadContent(
 private fun ScratchpadEntryRow(
     entry: ScratchpadEntry,
     stepCount: Int,
+    nextActionStats: NextActionParentStats,
     zoneId: ZoneId,
     onToggleMode: () -> Unit,
     onToggleChecked: () -> Unit,
-    onEdit: () -> Unit,
-    onLongPress: () -> Unit,
+    onOpenInspector: () -> Unit,
 ) {
     Row(
         modifier =
             Modifier
                 .fillMaxWidth()
                 .combinedClickable(
-                    onClick = onEdit,
-                    onLongClick = onLongPress,
+                    onClick = onOpenInspector,
+                    onLongClick = onOpenInspector,
                 ).padding(
                     start = ProcessSpacing.sm,
                     top = 10.dp,
@@ -282,11 +307,16 @@ private fun ScratchpadEntryRow(
                 style = MaterialTheme.typography.bodyLarge.copy(lineHeight = 22.sp),
                 color = MaterialTheme.colorScheme.onSurface,
             )
-            if (stepCount > 0) {
+            NextActionsPolicies.formatParentIndicatorLabel(stepCount, nextActionStats)?.let { label ->
                 Text(
-                    text = StepsPolicies.formatStepCountLabel(stepCount),
+                    text = "$label ›",
                     style = MaterialTheme.typography.labelSmall.tabular(),
-                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    color = MaterialTheme.colorScheme.primary,
+                    modifier =
+                        Modifier
+                            .clip(MaterialTheme.shapes.extraSmall)
+                            .clickable(onClick = onOpenInspector)
+                            .padding(vertical = 2.dp),
                 )
             }
         }

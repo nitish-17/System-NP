@@ -1,7 +1,7 @@
 package com.np.process.domain.growth
 
 import kotlinx.coroutines.flow.Flow
-import java.time.LocalDate
+import java.time.DayOfWeek
 
 // State: state/growth.md#4-screen-states
 sealed interface GrowthLoadState {
@@ -18,66 +18,29 @@ interface GrowthRepository {
 
     fun retryLoad()
 
-    suspend fun upsertTopic(
-        id: LearningTopicId?,
-        title: String,
-        status: LearningTopicStatus,
-        reference: String?,
-        notes: String?,
+    suspend fun createAdventureSection(name: String): Result<AdventureId>
+
+    suspend fun renameAdventureSection(
+        id: AdventureId,
+        name: String,
     ): Result<Unit>
 
-    suspend fun setTopicStatus(
-        id: LearningTopicId,
-        status: LearningTopicStatus,
+    suspend fun deleteAdventureSection(id: AdventureId): Result<Unit>
+
+    suspend fun togglePracticeDay(
+        adventureId: AdventureId,
+        day: DayOfWeek,
     ): Result<Unit>
 
-    suspend fun deleteTopic(id: LearningTopicId): Result<Unit>
+    suspend fun createFocus(
+        adventureId: AdventureId,
+        name: String,
+    ): Result<AdventureFocusId>
 
-    suspend fun upsertStudySession(
-        id: StudySessionId?,
-        date: LocalDate,
-        durationMinutes: GrowthMinutes?,
-        topicTitle: String?,
-        notes: String?,
+    suspend fun renameFocus(
+        id: AdventureFocusId,
+        name: String,
     ): Result<Unit>
 
-    suspend fun deleteStudySession(id: StudySessionId): Result<Unit>
-
-    suspend fun upsertVenture(
-        id: VentureId?,
-        title: String,
-        status: VentureStatus,
-        nextStep: String?,
-        notes: String?,
-    ): Result<Unit>
-
-    suspend fun deleteVenture(id: VentureId): Result<Unit>
-
-    suspend fun upsertVentureUpdate(
-        id: VentureUpdateId?,
-        ventureId: VentureId,
-        date: LocalDate,
-        summary: String,
-        timeSpentMinutes: GrowthMinutes?,
-    ): Result<Unit>
-
-    suspend fun deleteVentureUpdate(id: VentureUpdateId): Result<Unit>
-
-    suspend fun upsertCertTalk(
-        id: CertTalkId?,
-        title: String,
-        kind: CertTalkKind,
-        status: CertTalkStatus,
-        targetDate: LocalDate?,
-        notes: String?,
-        today: LocalDate,
-    ): Result<Unit>
-
-    suspend fun setCertTalkDone(
-        id: CertTalkId,
-        done: Boolean,
-        today: LocalDate,
-    ): Result<Unit>
-
-    suspend fun deleteCertTalk(id: CertTalkId): Result<Unit>
+    suspend fun deleteFocus(id: AdventureFocusId): Result<Unit>
 }

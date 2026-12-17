@@ -18,8 +18,12 @@ val Context.processPreferencesDataStore: DataStore<Preferences> by preferencesDa
 
 internal object ProcessPreferenceKeys {
     val THEME_MODE = stringPreferencesKey("theme_mode")
+    val PROFILE_DOB_EPOCH_DAY = longPreferencesKey("profile_dob_epoch_day")
+    val PROFILE_LIFE_EXPECTANCY_YEARS = intPreferencesKey("profile_life_expectancy_years")
+    val PROFILE_WEIGHT_KG = doublePreferencesKey("profile_weight_kg")
     val PINNED_SCREEN_IDS = stringPreferencesKey("pinned_screen_ids")
     val DASHBOARD_PROMOTED = booleanPreferencesKey("dashboard_screen_one_promoted")
+    val NEXT_ACTIONS_PROMOTED = booleanPreferencesKey("next_actions_bottom_bar_promoted")
     val SCRATCHPAD_PROMOTED = booleanPreferencesKey("scratchpad_bottom_bar_promoted")
     val MOVEMENT_WEEKLY_RUN_TARGET = intPreferencesKey("movement_weekly_run_target")
     val MOVEMENT_WEEKLY_STRENGTH_TARGET = intPreferencesKey("movement_weekly_strength_target")

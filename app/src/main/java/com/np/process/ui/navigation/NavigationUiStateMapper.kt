@@ -9,14 +9,13 @@ import com.np.process.domain.navigation.ScreenSection
 import com.np.process.domain.navigation.SectionId
 import com.np.process.domain.settings.SettingsLoadState
 import com.np.process.domain.settings.ThemeMode
-import com.np.process.domain.xp.XpRewardEvent
 
 internal data class EphemeralShellState(
     val activeScreenId: ScreenId? = null,
     val activeSections: Map<ScreenId, SectionId> = emptyMap(),
     val isDrawerOpen: Boolean = false,
     val inlineErrorMessage: String? = null,
-    val activeXpReward: XpRewardEvent? = null,
+    val activeXpBanner: XpRewardBannerState? = null,
     val fallbackPinnedIds: List<ScreenId> = ScreenRegistry.defaultPinnedScreenIds,
     val fallbackThemeMode: ThemeMode = ThemeMode.LIGHT,
 )
@@ -26,6 +25,7 @@ internal fun mapToProcessUiState(
     settingsState: SettingsLoadState,
     local: EphemeralShellState,
     dynamicHobbySections: List<ScreenSection>? = null,
+    dynamicGrowthSections: List<ScreenSection>? = null,
 ): ProcessUiState {
     val (pinnedIds, navError) =
         when (navState) {
@@ -39,10 +39,12 @@ internal fun mapToProcessUiState(
         }
 
     val withDynamicSections: (ScreenDescriptor) -> ScreenDescriptor = { descriptor ->
-        if (descriptor.id == ScreenRegistry.HOBBIES && dynamicHobbySections != null) {
-            descriptor.copy(sections = dynamicHobbySections)
-        } else {
-            descriptor
+        when {
+            descriptor.id == ScreenRegistry.HOBBIES && dynamicHobbySections != null ->
+                descriptor.copy(sections = dynamicHobbySections)
+            descriptor.id == ScreenRegistry.GROWTH && dynamicGrowthSections != null ->
+                descriptor.copy(sections = dynamicGrowthSections)
+            else -> descriptor
         }
     }
 
@@ -80,6 +82,6 @@ internal fun mapToProcessUiState(
         isRareActive = isRareActive,
         canSwipePinned = !isRareActive && activeScreen.id in pinnedSet && pinnedScreens.size > 1,
         inlineErrorMessage = local.inlineErrorMessage ?: navError ?: settingsError,
-        activeXpReward = local.activeXpReward,
+        activeXpBanner = local.activeXpBanner,
     )
 }

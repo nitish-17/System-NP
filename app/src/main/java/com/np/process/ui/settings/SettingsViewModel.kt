@@ -3,12 +3,17 @@ package com.np.process.ui.settings
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.ViewModelProvider
 import androidx.lifecycle.viewModelScope
+import com.np.process.domain.TimeProvider
 import com.np.process.domain.backup.BackupJsonCodec
 import com.np.process.domain.backup.BackupPolicies
 import com.np.process.domain.backup.BackupRepository
+import com.np.process.domain.settings.ProfilePolicies
+import com.np.process.domain.settings.ProfileValidationResult
+import com.np.process.domain.settings.SettingsRepository
 import com.np.process.domain.xp.LevelInputValidationResult
 import com.np.process.domain.xp.XpPolicies
 import com.np.process.domain.xp.XpRepository
+import com.np.process.ui.common.formatCleanDecimal
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.MutableSharedFlow
 import kotlinx.coroutines.flow.MutableStateFlow
@@ -19,13 +24,16 @@ import kotlinx.coroutines.flow.distinctUntilChanged
 import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.launch
+import java.time.Clock
 
 // State: state/settings.md#2-capabilities
 class SettingsViewModel(
     private val backupRepository: BackupRepository,
     private val xpRepository: XpRepository? = null,
+    private val settingsRepository: SettingsRepository? = null,
+    private val timeProvider: TimeProvider = TimeProvider(Clock.systemDefaultZone()),
 ) : ViewModel() {
-    private val _uiState = MutableStateFlow(SettingsUiState())
+    private val _uiState = MutableStateFlow(SettingsUiState(today = timeProvider.currentDate()))
     val uiState: StateFlow<SettingsUiState> = _uiState.asStateFlow()
 
     private val _effects = MutableSharedFlow<SettingsEffect>(extraBufferCapacity = 4)
@@ -39,6 +47,20 @@ class SettingsViewModel(
                     .distinctUntilChanged()
                     .collect { level ->
                         _uiState.update { it.copy(currentLevel = level) }
+                    }
+            }
+        }
+        settingsRepository?.let { repo ->
+            viewModelScope.launch {
+                repo.profileBaselineFlow
+                    .distinctUntilChanged()
+                    .collect { baseline ->
+                        _uiState.update {
+                            it.copy(
+                                profileBaseline = baseline,
+                                today = timeProvider.currentDate(),
+                            )
+                        }
                     }
             }
         }
@@ -101,8 +123,55 @@ class SettingsViewModel(
                 }
             }
             SettingsEvent.ConfirmSetLevel -> confirmSetLevel()
+            SettingsEvent.OpenProfileDialog -> openProfileDialog()
+            is SettingsEvent.UpdateProfileDob -> {
+                _uiState.update { state ->
+                    val dialog = state.activeDialog as? SettingsDialog.EditProfile ?: return@update state
+                    state.copy(
+                        activeDialog =
+                            dialog.copy(
+                                dateOfBirth = event.dateOfBirth,
+                                dateOfBirthError = null,
+                                saveError = null,
+                            ),
+                    )
+                }
+            }
+            is SettingsEvent.UpdateProfileLifeExpectancy -> {
+                _uiState.update { state ->
+                    val dialog = state.activeDialog as? SettingsDialog.EditProfile ?: return@update state
+                    state.copy(
+                        activeDialog =
+                            dialog.copy(
+                                lifeExpectancyInput = event.input,
+                                lifeExpectancyError = null,
+                                saveError = null,
+                            ),
+                    )
+                }
+            }
+            is SettingsEvent.UpdateProfileWeight -> {
+                _uiState.update { state ->
+                    val dialog = state.activeDialog as? SettingsDialog.EditProfile ?: return@update state
+                    state.copy(
+                        activeDialog =
+                            dialog.copy(
+                                weightInput = event.input,
+                                weightError = null,
+                                saveError = null,
+                            ),
+                    )
+                }
+            }
+            SettingsEvent.SaveProfile -> saveProfile()
             SettingsEvent.DismissDialog -> {
-                _uiState.update { it.copy(activeDialog = null) }
+                _uiState.update { state ->
+                    if ((state.activeDialog as? SettingsDialog.EditProfile)?.isSaving == true) {
+                        state
+                    } else {
+                        state.copy(activeDialog = null)
+                    }
+                }
             }
             SettingsEvent.DismissBanner -> {
                 _uiState.update { it.copy(statusMessage = null, errorMessage = null) }
@@ -180,6 +249,7 @@ class SettingsViewModel(
                     is SettingsDialog.ImportConfirm -> dialog.copy(confirmationInput = input)
                     is SettingsDialog.ResetConfirm -> dialog.copy(confirmationInput = input)
                     is SettingsDialog.SetLevel -> dialog.copy(confirmationInput = input)
+                    is SettingsDialog.EditProfile -> dialog
                     null -> null
                 }
             state.copy(activeDialog = updatedDialog)
@@ -293,15 +363,96 @@ class SettingsViewModel(
         }
     }
 
+    private fun openProfileDialog() {
+        if (_uiState.value.isBusy) return
+        val baseline = _uiState.value.profileBaseline
+        _uiState.update {
+            it.copy(
+                today = timeProvider.currentDate(),
+                activeDialog =
+                    SettingsDialog.EditProfile(
+                        dateOfBirth = baseline.dateOfBirth,
+                        lifeExpectancyInput = baseline.lifeExpectancyYears?.value?.toString().orEmpty(),
+                        weightInput = baseline.weightKg?.let { weight -> formatCleanDecimal(weight.value) }.orEmpty(),
+                    ),
+                statusMessage = null,
+                errorMessage = null,
+            )
+        }
+    }
+
+    private fun saveProfile() {
+        val dialog = _uiState.value.activeDialog as? SettingsDialog.EditProfile ?: return
+        if (dialog.isSaving || _uiState.value.isBusy) return
+        val repo = settingsRepository ?: return
+        val today = timeProvider.currentDate()
+        when (
+            val result =
+                ProfilePolicies.validateProfileBaseline(
+                    dateOfBirth = dialog.dateOfBirth,
+                    lifeExpectancyInput = dialog.lifeExpectancyInput,
+                    weightInput = dialog.weightInput,
+                    today = today,
+                )
+        ) {
+            is ProfileValidationResult.Invalid -> {
+                _uiState.update {
+                    it.copy(
+                        activeDialog =
+                            dialog.copy(
+                                dateOfBirthError = result.dateOfBirthError,
+                                lifeExpectancyError = result.lifeExpectancyError,
+                                weightError = result.weightError,
+                                saveError = null,
+                            ),
+                    )
+                }
+            }
+            is ProfileValidationResult.Valid -> {
+                _uiState.update {
+                    it.copy(activeDialog = dialog.copy(isSaving = true, saveError = null))
+                }
+                viewModelScope.launch {
+                    repo
+                        .saveProfileBaseline(result.baseline)
+                        .onSuccess {
+                            _uiState.update {
+                                it.copy(
+                                    activeDialog = null,
+                                    statusMessage = "Profile updated.",
+                                    errorMessage = null,
+                                )
+                            }
+                        }.onFailure { throwable ->
+                            _uiState.update { state ->
+                                val current = state.activeDialog as? SettingsDialog.EditProfile ?: dialog
+                                state.copy(
+                                    activeDialog =
+                                        current.copy(
+                                            isSaving = false,
+                                            saveError = throwable.message ?: "Failed to save profile.",
+                                        ),
+                                )
+                            }
+                        }
+                }
+            }
+        }
+    }
+
     class Factory(
         private val backupRepository: BackupRepository,
         private val xpRepository: XpRepository,
+        private val settingsRepository: SettingsRepository? = null,
+        private val timeProvider: TimeProvider = TimeProvider(Clock.systemDefaultZone()),
     ) : ViewModelProvider.Factory {
         @Suppress("UNCHECKED_CAST")
         override fun <T : ViewModel> create(modelClass: Class<T>): T =
             SettingsViewModel(
                 backupRepository = backupRepository,
                 xpRepository = xpRepository,
+                settingsRepository = settingsRepository,
+                timeProvider = timeProvider,
             ) as T
     }
 }

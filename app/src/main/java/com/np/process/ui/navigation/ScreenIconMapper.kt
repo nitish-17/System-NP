@@ -8,12 +8,12 @@ import com.np.process.domain.navigation.ScreenIcon
 fun ScreenIcon.toDrawableRes(): Int =
     when (this) {
         ScreenIcon.DASHBOARD -> R.drawable.ic_screen_dashboard
+        ScreenIcon.NEXT_ACTIONS -> R.drawable.ic_screen_next_actions
         ScreenIcon.RESPONSIBILITIES -> R.drawable.ic_screen_responsibilities
         ScreenIcon.FOOD -> R.drawable.ic_screen_food
         ScreenIcon.MOVEMENT -> R.drawable.ic_screen_movement
         ScreenIcon.MIND_JOURNAL -> R.drawable.ic_screen_mind_journal
         ScreenIcon.SCRATCHPAD -> R.drawable.ic_screen_scratchpad
-        ScreenIcon.ME -> R.drawable.ic_screen_me
         ScreenIcon.HOBBIES -> R.drawable.ic_screen_hobbies
         ScreenIcon.FINANCES -> R.drawable.ic_screen_finances
         ScreenIcon.GROWTH -> R.drawable.ic_screen_growth

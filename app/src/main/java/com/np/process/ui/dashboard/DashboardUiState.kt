@@ -5,7 +5,7 @@ import com.np.process.domain.dashboard.DashboardCue
 import com.np.process.domain.dashboard.DashboardHistoryDomainFilter
 import com.np.process.domain.dashboard.DashboardHistoryLoadState
 import com.np.process.domain.dashboard.DashboardHistoryPage
-import com.np.process.domain.me.LifeProgress
+import com.np.process.domain.settings.LifeProgress
 import com.np.process.domain.xp.LevelProgress
 
 // State: state/dashboard.md#4-screen-states

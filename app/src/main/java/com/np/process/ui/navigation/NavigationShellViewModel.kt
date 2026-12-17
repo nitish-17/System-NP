@@ -3,6 +3,8 @@ package com.np.process.ui.navigation
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.ViewModelProvider
 import androidx.lifecycle.viewModelScope
+import com.np.process.domain.growth.GrowthLoadState
+import com.np.process.domain.growth.GrowthRepository
 import com.np.process.domain.hobbies.HobbiesLoadState
 import com.np.process.domain.hobbies.HobbiesRepository
 import com.np.process.domain.navigation.BackAction
@@ -33,9 +35,11 @@ class NavigationShellViewModel(
     private val settingsRepository: SettingsRepository,
     private val xpRepository: XpRepository,
     hobbiesRepository: HobbiesRepository? = null,
+    growthRepository: GrowthRepository? = null,
 ) : ViewModel() {
     private val ephemeralState = MutableStateFlow(EphemeralShellState())
     private var xpDismissJob: Job? = null
+    private var nextXpBannerId: Long = 0L
 
     init {
         viewModelScope.launch { navigationRepository.ensureDashboardPromoted() }
@@ -43,13 +47,23 @@ class NavigationShellViewModel(
         viewModelScope.launch {
             xpRepository.rewardEvents.collect { reward ->
                 xpDismissJob?.cancel()
-                ephemeralState.update { it.copy(activeXpReward = reward) }
+                val bannerId = ++nextXpBannerId
+                ephemeralState.update {
+                    it.copy(
+                        activeXpBanner =
+                            XpRewardBannerState(
+                                id = bannerId,
+                                reward = reward,
+                                phase = XpBannerPhase.SHOWING,
+                            ),
+                    )
+                }
                 xpDismissJob =
                     launch {
-                        delay(XP_BANNER_DURATION_MS)
-                        ephemeralState.update { state ->
-                            if (state.activeXpReward == reward) state.copy(activeXpReward = null) else state
-                        }
+                        delay(XP_BANNER_FADE_MS + XP_BANNER_HOLD_MS)
+                        beginBannerFadeOut(bannerId)
+                        delay(XP_BANNER_FADE_MS)
+                        clearBannerIfMatching(bannerId)
                     }
             }
         }
@@ -64,18 +78,29 @@ class NavigationShellViewModel(
             }
         } ?: flowOf(null)
 
+    private val growthSectionsFlow: Flow<List<ScreenSection>?> =
+        growthRepository?.growthState?.map { state ->
+            when (state) {
+                is GrowthLoadState.Loaded ->
+                    state.summary.sections.map { section -> ScreenSection(section.sectionId, section.name) }
+                GrowthLoadState.Loading, is GrowthLoadState.Error -> null
+            }
+        } ?: flowOf(null)
+
     val uiState: StateFlow<ProcessUiState> =
         combine(
             navigationRepository.navigationConfigState,
             settingsRepository.themeModeState,
             hobbySectionsFlow,
+            growthSectionsFlow,
             ephemeralState,
-        ) { navState, settingsState, hobbySections, local ->
+        ) { navState, settingsState, hobbySections, growthSections, local ->
             mapToProcessUiState(
                 navState = navState,
                 settingsState = settingsState,
                 local = local,
                 dynamicHobbySections = hobbySections,
+                dynamicGrowthSections = growthSections,
             )
         }.stateIn(
             scope = viewModelScope,
@@ -192,10 +217,7 @@ class NavigationShellViewModel(
             ShellEvent.DismissInlineError -> {
                 ephemeralState.update { it.copy(inlineErrorMessage = null) }
             }
-            ShellEvent.DismissXpReward -> {
-                xpDismissJob?.cancel()
-                ephemeralState.update { it.copy(activeXpReward = null) }
-            }
+            ShellEvent.DismissXpReward -> dismissXpBanner()
             ShellEvent.Retry -> {
                 ephemeralState.update { it.copy(activeScreenId = null, inlineErrorMessage = null) }
                 viewModelScope.launch { navigationRepository.ensureDashboardPromoted() }
@@ -217,6 +239,35 @@ class NavigationShellViewModel(
             BackAction.CloseDrawer -> ephemeralState.update { it.copy(isDrawerOpen = false) }
             is BackAction.NavigateTo -> ephemeralState.update { it.copy(activeScreenId = action.screenId) }
             BackAction.StayOnScreenOne -> Unit
+        }
+    }
+
+    private fun dismissXpBanner() {
+        val current = ephemeralState.value.activeXpBanner ?: return
+        if (current.phase == XpBannerPhase.DISMISSING) return
+        xpDismissJob?.cancel()
+        beginBannerFadeOut(current.id)
+        xpDismissJob =
+            viewModelScope.launch {
+                delay(XP_BANNER_FADE_MS)
+                clearBannerIfMatching(current.id)
+            }
+    }
+
+    private fun beginBannerFadeOut(bannerId: Long) {
+        ephemeralState.update { state ->
+            val current = state.activeXpBanner
+            if (current != null && current.id == bannerId && current.phase == XpBannerPhase.SHOWING) {
+                state.copy(activeXpBanner = current.copy(phase = XpBannerPhase.DISMISSING))
+            } else {
+                state
+            }
+        }
+    }
+
+    private fun clearBannerIfMatching(bannerId: Long) {
+        ephemeralState.update { state ->
+            if (state.activeXpBanner?.id == bannerId) state.copy(activeXpBanner = null) else state
         }
     }
 
@@ -249,6 +300,7 @@ class NavigationShellViewModel(
         private val settingsRepository: SettingsRepository,
         private val xpRepository: XpRepository,
         private val hobbiesRepository: HobbiesRepository? = null,
+        private val growthRepository: GrowthRepository? = null,
     ) : ViewModelProvider.Factory {
         @Suppress("UNCHECKED_CAST")
         override fun <T : ViewModel> create(modelClass: Class<T>): T =
@@ -257,10 +309,12 @@ class NavigationShellViewModel(
                 settingsRepository = settingsRepository,
                 xpRepository = xpRepository,
                 hobbiesRepository = hobbiesRepository,
+                growthRepository = growthRepository,
             ) as T
     }
 
-    private companion object {
-        const val XP_BANNER_DURATION_MS = 3_500L
+    internal companion object {
+        const val XP_BANNER_FADE_MS = 250L
+        const val XP_BANNER_HOLD_MS = 2_000L
     }
 }

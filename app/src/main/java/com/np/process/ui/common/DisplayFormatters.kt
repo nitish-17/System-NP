@@ -1,11 +1,12 @@
 package com.np.process.ui.common
 
-import com.np.process.domain.me.HeightCm
-import com.np.process.domain.me.WeightKg
 import com.np.process.domain.movement.DistanceKm
+import com.np.process.domain.settings.LifeProgress
+import com.np.process.domain.settings.WeightKg
 import java.time.LocalDate
 import java.time.LocalTime
 import java.time.format.DateTimeFormatter
+import java.time.format.TextStyle
 import java.util.Locale
 
 private val DISPLAY_DATE_FORMATTER: DateTimeFormatter = DateTimeFormatter.ofPattern("d MMM uuuu", Locale.US)
@@ -39,20 +40,7 @@ internal fun formatCompactTime(time: LocalTime): String = time.format(COMPACT_TI
 
 internal fun formatWeightKg(weight: WeightKg): String = "${formatCleanDecimal(weight.value)} kg"
 
-internal fun formatHeightCm(height: HeightCm): String = "${formatCleanDecimal(height.value)} cm"
-
 internal fun formatDistanceKm(distance: DistanceKm): String = "${formatCleanDecimal(distance.value)} km"
-
-internal fun formatDurationMinutes(minutes: Int): String {
-    val safeMinutes = minutes.coerceAtLeast(0)
-    val hours = safeMinutes / 60
-    val remMinutes = safeMinutes % 60
-    return when {
-        hours == 0 -> "${remMinutes}m"
-        remMinutes == 0 -> "${hours}h"
-        else -> "${hours}h ${remMinutes}m"
-    }
-}
 
 internal fun formatPercent(
     fraction: Double,
@@ -71,3 +59,6 @@ internal fun formatCleanDecimal(value: Double): String =
     }
 
 internal fun formatGroupedLong(value: Long): String = String.format(Locale.US, "%,d", value)
+
+internal fun formatLifeWeekday(lifeProgress: LifeProgress): String =
+    lifeProgress.currentWeekday.getDisplayName(TextStyle.FULL, Locale.US)

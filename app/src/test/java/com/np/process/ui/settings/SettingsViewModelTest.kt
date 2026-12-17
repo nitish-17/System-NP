@@ -1,11 +1,19 @@
 package com.np.process.ui.settings
 
+import com.np.process.domain.TimeProvider
 import com.np.process.domain.backup.AppBackupPayload
 import com.np.process.domain.backup.BackupJsonCodec
+import com.np.process.domain.backup.BackupMealEntry
 import com.np.process.domain.backup.BackupPolicies
+import com.np.process.domain.backup.BackupProfileBaseline
 import com.np.process.domain.backup.BackupRepository
 import com.np.process.domain.backup.BackupSummary
-import com.np.process.domain.backup.BackupWeightSnapshot
+import com.np.process.domain.settings.LifeExpectancyYears
+import com.np.process.domain.settings.ProfileBaseline
+import com.np.process.domain.settings.SettingsLoadState
+import com.np.process.domain.settings.SettingsRepository
+import com.np.process.domain.settings.ThemeMode
+import com.np.process.domain.settings.WeightKg
 import com.np.process.domain.xp.XpPolicies
 import com.np.process.domain.xp.XpRepository
 import com.np.process.domain.xp.XpRewardEvent
@@ -26,6 +34,10 @@ import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
 import org.junit.Before
 import org.junit.Test
+import java.time.Clock
+import java.time.Instant
+import java.time.LocalDate
+import java.time.ZoneOffset
 
 @OptIn(ExperimentalCoroutinesApi::class)
 class SettingsViewModelTest {
@@ -57,7 +69,7 @@ class SettingsViewModelTest {
                     app = AppBackupPayload.APP_ID,
                     schemaVersion = AppBackupPayload.CURRENT_SCHEMA_VERSION,
                     exportedAtEpochMillis = 100L,
-                    weightSnapshots = listOf(BackupWeightSnapshot(1L, 70.0, 20000L, null, 100L)),
+                    mealEntries = listOf(BackupMealEntry(1L, 20000L, "BREAKFAST", "Oats", null, 480, 100L)),
                 )
             viewModel.onEvent(SettingsEvent.ImportFileRead(rawJson = BackupJsonCodec.encode(validPayload)))
             val dialog = viewModel.uiState.value.activeDialog as SettingsDialog.ImportConfirm
@@ -153,6 +165,75 @@ class SettingsViewModelTest {
             assertEquals("Level set to 34.", viewModel.uiState.value.statusMessage)
             assertEquals(0, backupRepo.resetCalls)
         }
+
+    @Test
+    fun profileFlow_validatesSavesAndClearsProfileBaseline() =
+        runTest {
+            val backupRepo = FakeBackupRepository()
+            val xpRepo = FakeXpRepository()
+            val settingsRepo = FakeSettingsRepository()
+            val fixedClock = Clock.fixed(Instant.parse("2026-12-17T09:00:00Z"), ZoneOffset.UTC)
+            val viewModel =
+                SettingsViewModel(
+                    backupRepository = backupRepo,
+                    xpRepository = xpRepo,
+                    settingsRepository = settingsRepo,
+                    timeProvider = TimeProvider(fixedClock),
+                )
+
+            viewModel.onEvent(SettingsEvent.OpenProfileDialog)
+            assertTrue(viewModel.uiState.value.activeDialog is SettingsDialog.EditProfile)
+
+            viewModel.onEvent(SettingsEvent.UpdateProfileDob(LocalDate.of(1996, 12, 17)))
+            viewModel.onEvent(SettingsEvent.UpdateProfileLifeExpectancy("200"))
+            viewModel.onEvent(SettingsEvent.UpdateProfileWeight("-5"))
+            viewModel.onEvent(SettingsEvent.SaveProfile)
+
+            val invalidDialog = viewModel.uiState.value.activeDialog as SettingsDialog.EditProfile
+            assertTrue(invalidDialog.lifeExpectancyError != null)
+            assertTrue(invalidDialog.weightError != null)
+
+            viewModel.onEvent(SettingsEvent.UpdateProfileLifeExpectancy("85"))
+            viewModel.onEvent(SettingsEvent.UpdateProfileWeight("72.5"))
+            viewModel.onEvent(SettingsEvent.SaveProfile)
+
+            assertNull(viewModel.uiState.value.activeDialog)
+            assertEquals("Profile updated.", viewModel.uiState.value.statusMessage)
+            assertEquals(
+                ProfileBaseline(
+                    dateOfBirth = LocalDate.of(1996, 12, 17),
+                    lifeExpectancyYears = LifeExpectancyYears(85),
+                    weightKg = WeightKg(72.5),
+                ),
+                viewModel.uiState.value.profileBaseline,
+            )
+
+            viewModel.onEvent(SettingsEvent.OpenProfileDialog)
+            val prefilled = viewModel.uiState.value.activeDialog as SettingsDialog.EditProfile
+            assertEquals("85", prefilled.lifeExpectancyInput)
+            assertEquals("72.5", prefilled.weightInput)
+
+            viewModel.onEvent(SettingsEvent.UpdateProfileDob(null))
+            viewModel.onEvent(SettingsEvent.UpdateProfileLifeExpectancy(""))
+            viewModel.onEvent(SettingsEvent.UpdateProfileWeight(""))
+            viewModel.onEvent(SettingsEvent.SaveProfile)
+
+            assertEquals(ProfileBaseline(), viewModel.uiState.value.profileBaseline)
+        }
+
+    private class FakeSettingsRepository : SettingsRepository {
+        private val profile = MutableStateFlow(ProfileBaseline())
+        override val themeModeState: Flow<SettingsLoadState> =
+            MutableStateFlow(SettingsLoadState.Loaded(ThemeMode.LIGHT))
+        override val profileBaselineFlow: Flow<ProfileBaseline> = profile
+
+        override suspend fun setThemeMode(mode: ThemeMode): Result<Unit> = Result.success(Unit)
+
+        override suspend fun saveProfileBaseline(baseline: ProfileBaseline): Result<Unit> {
+            profile.value = baseline
+            return Result.success(Unit)
+        }
+    }
 
     private class FakeXpRepository(initialXp: Long = 0L) : XpRepository {
         val totalXp = MutableStateFlow(initialXp)

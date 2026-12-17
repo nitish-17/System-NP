@@ -1,18 +1,20 @@
 package com.np.process.ui.scratchpad
 
 import androidx.compose.foundation.layout.fillMaxWidth
-import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.Modifier
+import com.np.process.domain.scratchpad.ScratchpadEntryId
+import com.np.process.ui.common.ProcessChip
 import com.np.process.ui.common.ProcessClearDeleteDialog
 import com.np.process.ui.common.ProcessFormDialog
 
-// State: state/scratchpad.md#3-capabilities
+// State: state/inbox.md#3-capabilities
 @Composable
 internal fun ScratchpadEditDialog(
     editor: ScratchpadEditorState,
+    onSliceEntry: (ScratchpadEntryId, String) -> Unit,
     onEvent: (ScratchpadEvent) -> Unit,
 ) {
     ProcessFormDialog(
@@ -22,6 +24,9 @@ internal fun ScratchpadEditDialog(
         onDismiss = { onEvent(ScratchpadEvent.CloseEditEntry) },
         onConfirm = { onEvent(ScratchpadEvent.SaveEditEntry) },
         onDelete = { onEvent(ScratchpadEvent.DeleteSingleEntry(editor.entryId)) },
+        secondaryActionLabel = "Move",
+        secondaryActionEnabled = editor.textInput.isNotBlank(),
+        onSecondaryAction = { onEvent(ScratchpadEvent.OpenLogDestinationPicker) },
     ) {
         OutlinedTextField(
             value = editor.textInput,
@@ -33,13 +38,12 @@ internal fun ScratchpadEditDialog(
             maxLines = 6,
             modifier = Modifier.fillMaxWidth(),
         )
-        OutlinedButton(
-            onClick = { onEvent(ScratchpadEvent.OpenLogDestinationPicker) },
-            enabled = !editor.isSaving,
-            modifier = Modifier.fillMaxWidth(),
-        ) {
-            Text("Log to…")
-        }
+        ProcessChip(
+            label = "Slice into Next-Action",
+            selected = false,
+            enabled = editor.textInput.isNotBlank() && !editor.isSaving,
+            onClick = { onSliceEntry(editor.entryId, editor.textInput.trim()) },
+        )
     }
 }
 
@@ -50,9 +54,9 @@ internal fun ScratchpadClearDialog(
     onEvent: (ScratchpadEvent) -> Unit,
 ) {
     ProcessClearDeleteDialog(
-        title = "Clear Scratchpad?",
+        title = "Clear Inbox?",
         message =
-            "This will remove all $entryCount Scratchpad ${if (entryCount == 1) "entry" else "entries"}. " +
+            "This will remove all $entryCount Inbox ${if (entryCount == 1) "entry" else "entries"}. " +
                 "Earned XP is kept. Type \"delete\" below to confirm.",
         input = state.input,
         isConfirmed = state.isConfirmed,

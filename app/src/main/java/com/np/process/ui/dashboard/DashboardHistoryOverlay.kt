@@ -282,6 +282,7 @@ private fun LoadEarlierFooterButton(
     OutlinedButton(
         onClick = onClick,
         enabled = !isLoadingMore,
+        shape = MaterialTheme.shapes.small,
     ) {
         Text(if (isLoadingMore) "Loading earlier…" else "Load earlier (7 days)")
     }

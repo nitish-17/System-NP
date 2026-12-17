@@ -4,8 +4,6 @@ import androidx.lifecycle.ViewModel
 import androidx.lifecycle.ViewModelProvider
 import androidx.lifecycle.viewModelScope
 import com.np.process.domain.TimeProvider
-import com.np.process.domain.me.MeLoadState
-import com.np.process.domain.me.MeRepository
 import com.np.process.domain.mind.BuiltInPhilosophyGuide
 import com.np.process.domain.mind.JournalEntry
 import com.np.process.domain.mind.JournalValidationResult
@@ -14,8 +12,6 @@ import com.np.process.domain.mind.MindPolicies
 import com.np.process.domain.mind.MindRepository
 import com.np.process.domain.mind.PersonalPrinciple
 import com.np.process.domain.mind.PrincipleValidationResult
-import com.np.process.domain.mind.ReflectionExportOptions
-import com.np.process.domain.mind.ReflectionReportFormatter
 import com.np.process.domain.mind.WritingPiece
 import com.np.process.domain.mind.WritingPieceId
 import com.np.process.domain.mind.WritingValidationResult
@@ -32,15 +28,12 @@ private data class EphemeralMindState(
     val expandedWritingIds: Set<Long> = emptySet(),
     val activeEditor: ActiveMindEditor? = null,
     val pendingDelete: PendingMindDelete? = null,
-    val exportOptions: ReflectionExportOptions? = null,
-    val exportStatusMessage: String? = null,
     val inlineErrorMessage: String? = null,
 )
 
 // State: state/mind-journal.md#3-capabilities
 class MindViewModel(
     private val mindRepository: MindRepository,
-    private val meRepository: MeRepository,
     private val timeProvider: TimeProvider,
 ) : ViewModel() {
     private val ephemeralState = MutableStateFlow(EphemeralMindState())
@@ -49,32 +42,14 @@ class MindViewModel(
     val uiState: StateFlow<MindUiState> =
         combine(
             mindRepository.mindState,
-            meRepository.meState,
             ephemeralState,
-        ) { loadState, meState, local ->
+        ) { loadState, local ->
             val today = timeProvider.currentDate()
-            val meBaseline = (meState as? MeLoadState.Loaded)?.summary?.baseline
             when (loadState) {
                 MindLoadState.Loading -> MindUiState.Loading
                 is MindLoadState.Error -> MindUiState.Error(loadState.message)
                 is MindLoadState.Loaded -> {
                     val summary = loadState.summary
-                    val exportDialog =
-                        local.exportOptions?.let { options ->
-                            ReflectionExportDialogState(
-                                options = options,
-                                reportText =
-                                    ReflectionReportFormatter.formatReflectionExport(
-                                        today = today,
-                                        options = options,
-                                        journalEntries = summary.journalEntries,
-                                        writingPieces = summary.writingPieces,
-                                        personalPrinciples = summary.personalPrinciples,
-                                        meBaseline = meBaseline,
-                                    ),
-                                statusMessage = local.exportStatusMessage,
-                            )
-                        }
                     MindUiState.Content(
                         journalEntries = summary.journalEntries,
                         personalPrinciples = summary.personalPrinciples,
@@ -84,7 +59,6 @@ class MindViewModel(
                         expandedWritingIds = local.expandedWritingIds,
                         activeEditor = local.activeEditor,
                         pendingDelete = local.pendingDelete,
-                        exportDialog = exportDialog,
                         inlineErrorMessage = local.inlineErrorMessage,
                         today = today,
                     )
@@ -164,24 +138,6 @@ class MindViewModel(
                 ephemeralState.update { it.copy(pendingDelete = PendingMindDelete.Writing(event.piece)) }
             MindEvent.CancelDelete -> ephemeralState.update { it.copy(pendingDelete = null) }
             MindEvent.ConfirmDelete -> confirmDelete()
-            MindEvent.OpenExportDialog ->
-                ephemeralState.update {
-                    it.copy(exportOptions = ReflectionExportOptions(), exportStatusMessage = null)
-                }
-            MindEvent.CloseExportDialog ->
-                ephemeralState.update { it.copy(exportOptions = null, exportStatusMessage = null) }
-            is MindEvent.SelectExportWindow ->
-                updateExportOptions { it.copy(window = event.window) }
-            MindEvent.ToggleExportJournal ->
-                updateExportOptions { it.copy(includeJournal = !it.includeJournal) }
-            MindEvent.ToggleExportWriting ->
-                updateExportOptions { it.copy(includeWriting = !it.includeWriting) }
-            MindEvent.ToggleExportPrinciples ->
-                updateExportOptions { it.copy(includePersonalPrinciples = !it.includePersonalPrinciples) }
-            MindEvent.ToggleExportMeFocus ->
-                updateExportOptions { it.copy(includeMeFocus = !it.includeMeFocus) }
-            is MindEvent.ExportActionStatus ->
-                ephemeralState.update { it.copy(exportStatusMessage = event.message) }
         }
     }
 
@@ -340,23 +296,14 @@ class MindViewModel(
         }
     }
 
-    private fun updateExportOptions(transform: (ReflectionExportOptions) -> ReflectionExportOptions) {
-        ephemeralState.update { state ->
-            val current = state.exportOptions ?: return@update state
-            state.copy(exportOptions = transform(current), exportStatusMessage = null)
-        }
-    }
-
     class Factory(
         private val mindRepository: MindRepository,
-        private val meRepository: MeRepository,
         private val timeProvider: TimeProvider,
     ) : ViewModelProvider.Factory {
         @Suppress("UNCHECKED_CAST")
         override fun <T : ViewModel> create(modelClass: Class<T>): T =
             MindViewModel(
                 mindRepository = mindRepository,
-                meRepository = meRepository,
                 timeProvider = timeProvider,
             ) as T
     }
