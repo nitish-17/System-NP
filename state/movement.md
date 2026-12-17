@@ -1,7 +1,7 @@
 # Movement
 
 ## 1. Purpose
-Track **Running**, **Strength**, and **Mobility** training through lightweight, focused rhythms: manual run logging with a multi-metric trend chart for **Running**, plus user-defined **Movement Focus** sub-tabs across all three sections to slice focused work into the **Next-Actions · Pipeline** and review completed slices.
+Track **Running**, **Strength**, and **Mobility** training through lightweight, focused rhythms: manual run logging with a multi-metric trend chart for **Running**, plus user-defined **Movement Focus** sub-tabs across all three sections to add focused **Next-Actions** into the **Next-Actions · Pipeline** and review completed items.
 
 ---
 
@@ -26,7 +26,7 @@ Track **Running**, **Strength**, and **Mobility** training through lightweight, 
 - **Running History**
   - Lists logged runs in reverse-chronological order (newest date first; newest created entry first within the same date), with Edit and Delete actions.
 - **Movement Focus Sub-Tabs (Drills & Prep)**
-  - Shared **Movement Focus** sub-tabs below Running History for drills, warm-ups, or running-related slices.
+  - Shared **Movement Focus** sub-tabs below Running History for drills, warm-ups, or running-related **Next-Actions**.
 
 ### Strength & Mobility
 - **Weekly Rhythm**
@@ -39,9 +39,9 @@ Track **Running**, **Strength**, and **Mobility** training through lightweight, 
   - **Uniqueness:** Focus names are trimmed, non-empty, and case-insensitively unique within the same Movement section.
   - **Horizontally Scrollable Sub-Tabs:** Displays user-created focuses as sub-tabs plus an **`+ Add`** trigger.
   - **Active Focus Content:**
-    - Header with **`+ Slice`**, **Rename**, and **Delete**.
-    - **`+ Slice`** opens the shared **Next-Actions** slice dialog pre-linked to the active **Movement Focus** (section + focus name).
-    - **Queued Slices:** Lists active (non-completed) **Next-Actions** linked to this focus; tapping navigates to **Next-Actions · Pipeline**.
+    - Header with **`+ Next Action`**, **Rename**, and **Delete**.
+    - **`+ Next Action`** opens the shared **Next-Actions** creation dialog pre-linked to the active **Movement Focus** (section + focus name).
+    - **Queued Next-Actions:** Lists active (non-completed) **Next-Actions** linked to this focus; tapping navigates to **Next-Actions · Pipeline**.
     - **Completed History:** Lists completed **Next-Actions** linked to this focus in reverse-chronological order (completion date, actual time breakdown vs. estimate, and expandable success criteria).
   - **Delete Safety:** Deleting a **Movement Focus** does not delete its **Next-Actions**, time logs, or earned XP; linked **Next-Actions** retain a frozen snapshot label (e.g., `Strength · Legs`).
 

@@ -4,8 +4,6 @@ import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
-import androidx.compose.foundation.layout.ExperimentalLayoutApi
-import androidx.compose.foundation.layout.FlowRow
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxWidth
@@ -27,6 +25,7 @@ import com.np.process.domain.movement.MovementSection
 import com.np.process.domain.movement.RunningSession
 import com.np.process.ui.common.ProcessEmptyState
 import com.np.process.ui.common.ProcessGroupedCard
+import com.np.process.ui.common.ProcessInsetDivider
 import com.np.process.ui.common.ProcessProgressBar
 import com.np.process.ui.common.ProcessStatusPill
 import com.np.process.ui.common.ProcessTone
@@ -38,9 +37,9 @@ import com.np.process.ui.common.processSectionHeaderItem
 import com.np.process.ui.common.processSectionSpacer
 import com.np.process.ui.theme.ProcessSpacing
 import com.np.process.ui.theme.ProcessTokens
+import com.np.process.ui.theme.tabular
 import java.time.LocalDate
 
-@OptIn(ExperimentalLayoutApi::class)
 @Composable
 internal fun MovementRhythmCard(
     eyebrow: String,
@@ -69,12 +68,18 @@ internal fun MovementRhythmCard(
     val isTomorrowSelected = nextOnDate == tomorrow
     val customFutureDate = nextOnDate?.takeIf { it != tomorrow && it.isAfter(today) }
 
-    ProcessGroupedCard(contentPadding = PaddingValues(ProcessSpacing.cardPadding)) {
-        Column(verticalArrangement = Arrangement.spacedBy(ProcessSpacing.sm)) {
-            FlowRow(
+    ProcessGroupedCard {
+        Column(
+            modifier =
+                Modifier
+                    .fillMaxWidth()
+                    .padding(horizontal = ProcessSpacing.cardPadding, vertical = 12.dp),
+            verticalArrangement = Arrangement.spacedBy(10.dp),
+        ) {
+            Row(
                 modifier = Modifier.fillMaxWidth(),
                 horizontalArrangement = Arrangement.SpaceBetween,
-                verticalArrangement = Arrangement.spacedBy(4.dp),
+                verticalAlignment = Alignment.CenterVertically,
             ) {
                 Text(
                     text = eyebrow.uppercase(),
@@ -82,58 +87,17 @@ internal fun MovementRhythmCard(
                     color = MaterialTheme.colorScheme.onSurfaceVariant,
                     maxLines = 1,
                     overflow = TextOverflow.Ellipsis,
-                    modifier = Modifier.align(Alignment.CenterVertically),
-                )
-                Row(
-                    horizontalArrangement = Arrangement.spacedBy(4.dp),
-                    verticalAlignment = Alignment.CenterVertically,
-                ) {
-                    Text(
-                        text = "Next on:",
-                        style = MaterialTheme.typography.labelSmall,
-                        color = MaterialTheme.colorScheme.onSurfaceVariant,
-                    )
-                    NextOnActionPill(
-                        label = "Tomorrow",
-                        selected = isTomorrowSelected,
-                        onClick = onToggleTomorrow,
-                    )
-                    NextOnActionPill(
-                        label = customFutureDate?.let(::formatShortDate) ?: "Date",
-                        selected = customFutureDate != null,
-                        onClick = onPickNextOnDate,
-                    )
-                    if (nextOnDate != null && nextOnDate.isAfter(today)) {
-                        NextOnActionPill(
-                            label = "×",
-                            selected = false,
-                            onClick = onClearNextOnDate,
-                        )
-                    }
-                }
-            }
-
-            Column(verticalArrangement = Arrangement.spacedBy(2.dp)) {
-                Text(
-                    text = "${formatDisplayDate(weekStart)} – ${formatDisplayDate(weekEnd)}",
-                    style = MaterialTheme.typography.titleSmall,
-                    color = MaterialTheme.colorScheme.onSurfaceVariant,
-                    maxLines = 1,
-                    overflow = TextOverflow.Ellipsis,
+                    modifier = Modifier.weight(1f),
                 )
                 Text(
-                    text = "$completedThisWeek / $targetPerWeek $unitPlural",
-                    style = ProcessTokens.textStyles.heroMetric,
-                    color = MaterialTheme.colorScheme.onSurface,
-                    maxLines = 1,
-                    overflow = TextOverflow.Ellipsis,
-                )
-            }
-
-            if (targetPerWeek > 0) {
-                ProcessProgressBar(
-                    progress = { ratio },
-                    color = if (targetMet) semantic.success else MaterialTheme.colorScheme.primary,
+                    text = if (targetPerWeek <= 0) "Set target" else "Edit target",
+                    style = MaterialTheme.typography.labelMedium,
+                    color = MaterialTheme.colorScheme.primary,
+                    modifier =
+                        Modifier
+                            .clip(MaterialTheme.shapes.small)
+                            .clickable(onClick = onEditTarget)
+                            .padding(horizontal = 6.dp, vertical = 2.dp),
                 )
             }
 
@@ -142,30 +106,96 @@ internal fun MovementRhythmCard(
                 horizontalArrangement = Arrangement.SpaceBetween,
                 verticalAlignment = Alignment.CenterVertically,
             ) {
-                if (targetPerWeek <= 0) {
-                    ProcessStatusPill(text = "Dashboard cue off", tone = ProcessTone.Neutral)
-                } else if (nextOnDate != null && nextOnDate.isAfter(today)) {
-                    ProcessStatusPill(
-                        text = "Cue hidden until ${formatShortDate(nextOnDate)}",
-                        tone = ProcessTone.Neutral,
+                Column(
+                    modifier = Modifier.weight(1f),
+                    verticalArrangement = Arrangement.spacedBy(2.dp),
+                ) {
+                    Row(
+                        horizontalArrangement = Arrangement.spacedBy(5.dp),
+                        verticalAlignment = Alignment.Bottom,
+                    ) {
+                        Text(
+                            text = completedThisWeek.toString(),
+                            style = ProcessTokens.textStyles.heroMetric,
+                            color = MaterialTheme.colorScheme.onSurface,
+                        )
+                        Text(
+                            text = "/ $targetPerWeek $unitPlural",
+                            style = MaterialTheme.typography.titleSmall.tabular(),
+                            color = MaterialTheme.colorScheme.onSurfaceVariant,
+                            modifier = Modifier.padding(bottom = 3.dp),
+                        )
+                    }
+                    Text(
+                        text = "${formatShortDate(weekStart)} – ${formatShortDate(weekEnd)}",
+                        style = MaterialTheme.typography.labelSmall,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant,
                     )
-                } else if (targetMet) {
-                    ProcessStatusPill(text = "Weekly target met", tone = ProcessTone.Success, showDot = true)
-                } else {
-                    val remaining = (targetPerWeek - completedThisWeek).coerceAtLeast(0)
-                    val noun = if (remaining == 1) unitSingular else unitPlural
-                    ProcessStatusPill(text = "$remaining $noun left this week", tone = ProcessTone.Accent)
                 }
-                Text(
-                    text = if (targetPerWeek <= 0) "Set target" else "Edit target",
-                    style = MaterialTheme.typography.labelLarge,
-                    color = MaterialTheme.colorScheme.primary,
-                    modifier =
-                        Modifier
-                            .clip(MaterialTheme.shapes.small)
-                            .clickable(onClick = onEditTarget)
-                            .padding(horizontal = 6.dp, vertical = 4.dp),
+
+                when {
+                    targetPerWeek <= 0 ->
+                        ProcessStatusPill(text = "Cue off", tone = ProcessTone.Neutral)
+                    nextOnDate != null && nextOnDate.isAfter(today) ->
+                        ProcessStatusPill(
+                            text = "Next on ${formatShortDate(nextOnDate)}",
+                            tone = ProcessTone.Neutral,
+                        )
+                    targetMet ->
+                        ProcessStatusPill(text = "Target met", tone = ProcessTone.Success, showDot = true)
+                    else -> {
+                        val remaining = (targetPerWeek - completedThisWeek).coerceAtLeast(0)
+                        val noun = if (remaining == 1) unitSingular else unitPlural
+                        ProcessStatusPill(text = "$remaining $noun left", tone = ProcessTone.Accent)
+                    }
+                }
+            }
+
+            if (targetPerWeek > 0) {
+                ProcessProgressBar(
+                    progress = { ratio },
+                    color = if (targetMet) semantic.success else MaterialTheme.colorScheme.primary,
                 )
+            }
+        }
+
+        if (targetPerWeek > 0) {
+            ProcessInsetDivider()
+            Row(
+                modifier =
+                    Modifier
+                        .fillMaxWidth()
+                        .padding(horizontal = ProcessSpacing.cardPadding, vertical = 9.dp),
+                horizontalArrangement = Arrangement.SpaceBetween,
+                verticalAlignment = Alignment.CenterVertically,
+            ) {
+                Text(
+                    text = "Snooze cue",
+                    style = MaterialTheme.typography.labelSmall,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                )
+                Row(
+                    horizontalArrangement = Arrangement.spacedBy(6.dp),
+                    verticalAlignment = Alignment.CenterVertically,
+                ) {
+                    NextOnActionPill(
+                        label = "Tomorrow",
+                        selected = isTomorrowSelected,
+                        onClick = onToggleTomorrow,
+                    )
+                    NextOnActionPill(
+                        label = customFutureDate?.let(::formatShortDate) ?: "Pick date",
+                        selected = customFutureDate != null,
+                        onClick = onPickNextOnDate,
+                    )
+                    if (nextOnDate != null && nextOnDate.isAfter(today)) {
+                        NextOnActionPill(
+                            label = "Clear",
+                            selected = false,
+                            onClick = onClearNextOnDate,
+                        )
+                    }
+                }
             }
         }
     }

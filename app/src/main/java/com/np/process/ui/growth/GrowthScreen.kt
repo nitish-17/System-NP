@@ -123,7 +123,7 @@ fun GrowthScreen(
                         focusIdOf = { it.id.value },
                         focusNameOf = { it.name },
                         emptyTitle = "No ${activeAdventure.name.lowercase()} focuses yet",
-                        emptyDescription = "Add a focus sub-tab to slice Next-Actions into the Pipeline.",
+                        emptyDescription = "Add a focus sub-tab to add Next Actions into the Pipeline.",
                         itemsForActive = focusItems,
                         onSelectFocus = { focus -> onEvent(GrowthEvent.SelectFocus(activeAdventure.id, focus.id)) },
                         onAddFocus = { onEvent(GrowthEvent.OpenFocusEditor(activeAdventure)) },

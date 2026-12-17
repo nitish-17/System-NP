@@ -29,7 +29,7 @@ Serve as the home overview (**Screen 1**) of **System - NP**, uniting overall pr
     - **Catch-Up Log**: `25 XP`
     - **Inbox Entry**: `5 XP` *(permanent on insert; not deducted when edited, deleted, or cleared)*
     - **Item Step**: `5 XP` *(permanent on insert; not deducted when edited, reordered, deleted, or cleared)*
-    - **Next-Action**: `5 XP` *(permanent on slice insert)* plus `1 XP` per logged work minute *(awarded on partial progress or completion; work-minute XP is deducted on **Next-Action** delete, while completion awards no extra bonus beyond logged minutes)*
+    - **Next-Action**: `5 XP` *(permanent on creation)* plus `1 XP` per logged work minute *(awarded on partial progress or completion; work-minute XP is deducted on **Next-Action** delete, while completion awards no extra bonus beyond logged minutes)*
     - *(**Personal Principles** remain timeless reference items at `0 XP`.)*
   - Editing an existing record never double-counts **XP**.
   - Deleting a record deducts its earned **XP** (clamped at `0` minimum, except **Inbox Entries**, **Item Steps**, and **Next-Action** insert rewards which are never deducted), while maintaining fast summary reads even as long-term history grows across years.
@@ -55,11 +55,11 @@ Serve as the home overview (**Screen 1**) of **System - NP**, uniting overall pr
     - **Movement:** Single consolidated cue covering active **Movement** **Sections** (**Running**, **Strength**, **Mobility**) whenever `1` or more sections have a weekly target greater than `0`, are below their Monday–Sunday weekly target, have zero qualifying activity Today (`0` logged runs for **Running**, or `0` completed **Movement Focus** **Next-Actions** Today for **Strength** / **Mobility**), and are not suppressed by a future **Next-On Date** (`Today < Next-On Date`); tapping opens the first eligible **Section**.
     - **Responsibilities:** Single consolidated prompt showing remaining uncompleted due **Tasks** and **Routines** for Today (cleared automatically once Today is done).
     - **Finances:** Consolidated cue when one or more active **Recurring Bills** with a due day are unpaid this cycle and due within `3` days (or overdue in the current cycle).
-    - **Growth:** One consolidated scheduled-day cue listing all adventures whose **Adventure Practice Schedule** includes Today and have zero completed **Adventure Focus** **Next-Actions** Today (displaying only the due adventure name(s), e.g., `App Dev`, updated as each due adventure completes a focus slice Today, cleared once none remain due Today, and opening **Growth** on the first due adventure on tap).
+    - **Growth:** One consolidated scheduled-day cue listing all adventures whose **Adventure Practice Schedule** includes Today and have zero completed **Adventure Focus** **Next-Actions** Today (displaying only the due adventure name(s), e.g., `App Dev`, updated as each due adventure completes a focus **Next-Action** Today, cleared once none remain due Today, and opening **Growth** on the first due adventure on tap).
     - **People:** Consolidated cue when an **Occasion** falls within `7` days or one or more **People** have an overdue **Catch-Up Cadence**.
     - **Food:** Time-windowed prompt for Today's active **Meal Slot** (`< 11:00` **Breakfast**, `11:00–15:59` **Lunch**, `16:00–19:59` **Dinner**, `20:00+` **Snack**) when that **Meal Slot** has zero **Meal Entries** logged Today (cleared once an entry is logged for that slot Today, without prompting for earlier passed windows).
     - **Mind & Journal:** Gentle prompt when zero **Journal Entries** have been logged today.
-    - **Hobbies:** One consolidated scheduled-day cue listing all hobbies whose **Hobby Practice Schedule** includes Today and have zero completed **Hobby Focus** **Next-Actions** Today (displaying only the due hobby name(s), e.g., `Music` or `Music, Art`, updated as each due hobby completes a focus slice Today, cleared once none remain due Today, and opening **Hobbies** on the first due hobby on tap).
+    - **Hobbies:** One consolidated scheduled-day cue listing all hobbies whose **Hobby Practice Schedule** includes Today and have zero completed **Hobby Focus** **Next-Actions** Today (displaying only the due hobby name(s), e.g., `Music` or `Music, Art`, updated as each due hobby completes a focus **Next-Action** Today, cleared once none remain due Today, and opening **Hobbies** on the first due hobby on tap).
   - Tapping a cue navigates directly to the target **Screen**.
 
 ## 4. Screen States

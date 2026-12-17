@@ -49,6 +49,9 @@ internal fun LazyListScope.todaySectionItems(
         SectionTopHeader(
             title = "Today's Focus",
             actionLabel = "+ Task",
+            filtersExpanded = state.filtersExpanded,
+            hasActiveFilters = state.hasActiveFilters(),
+            onToggleFilters = { onEvent(ResponsibilitiesEvent.ToggleFiltersExpanded) },
             onAction = { onEvent(ResponsibilitiesEvent.OpenTaskEditor(defaultDueToday = true)) },
             modifier = Modifier.padding(bottom = ProcessSpacing.sectionGap),
         )

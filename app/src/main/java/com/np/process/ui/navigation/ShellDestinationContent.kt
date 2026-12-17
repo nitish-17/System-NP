@@ -25,7 +25,6 @@ import com.np.process.ui.responsibilities.ResponsibilitiesScreen
 import com.np.process.ui.scratchpad.ScratchpadScreen
 import com.np.process.ui.screenslist.ScreensListScreen
 import com.np.process.ui.settings.SettingsScreen
-import com.np.process.ui.starter.StarterPlaceholderScreen
 import com.np.process.ui.steps.ItemInspectorTab
 import com.np.process.ui.steps.StepsOverlayEvent
 
@@ -230,15 +229,11 @@ internal fun ScreenDestinationContent(
         ScreenRegistry.SETTINGS -> {
             val settingsState by features.settings.uiState.collectAsStateWithLifecycle()
             SettingsScreen(
-                themeMode = state.themeMode,
-                onSelectThemeMode = { mode -> onEvent(ShellEvent.SetThemeMode(mode)) },
                 uiState = settingsState,
                 effects = features.settings.effects,
                 onEvent = features.settings::onEvent,
             )
         }
-        else -> {
-            StarterPlaceholderScreen(screen = screen)
-        }
+        else -> Unit
     }
 }

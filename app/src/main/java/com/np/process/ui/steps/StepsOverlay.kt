@@ -233,7 +233,7 @@ private fun StepsOverlayHeader(
                 }
             }
             ProcessChip(
-                label = "+ Slice",
+                label = "+ Next Action",
                 selected = true,
                 onClick = onSlice,
             )
@@ -297,9 +297,9 @@ private fun InspectorNextActionsTabBody(
                     contentAlignment = Alignment.Center,
                 ) {
                     ProcessEmptyState(
-                        title = "No Next-Actions yet",
-                        description = "Slice a 15–60m action from this item to queue it in your Next-Actions Pipeline.",
-                        actionLabel = "+ Slice Next-Action",
+                        title = "No Next Actions yet",
+                        description = "Queue a 15–60m Next Action from this item into your Next-Actions Pipeline.",
+                        actionLabel = "+ Next Action",
                         onAction = onSlice,
                         insideCard = true,
                     )
@@ -326,7 +326,7 @@ private fun InspectorNextActionsTabBody(
                                 style = MaterialTheme.typography.labelLarge.tabular(),
                                 color = MaterialTheme.colorScheme.onSurfaceVariant,
                             )
-                            ProcessChip(label = "+ Slice", selected = true, onClick = onSlice)
+                            ProcessChip(label = "+ Next Action", selected = true, onClick = onSlice)
                         }
                     }
 
@@ -677,7 +677,7 @@ private fun StepEditDialog(
             modifier = Modifier.fillMaxWidth(),
         )
         ProcessChip(
-            label = "Slice into Next-Action",
+            label = "Add as Next Action",
             selected = false,
             enabled = editor.textInput.isNotBlank() && !editor.isSaving,
             onClick = { onSliceStep(editor.textInput.trim()) },

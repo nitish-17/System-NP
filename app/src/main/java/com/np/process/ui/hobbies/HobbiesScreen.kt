@@ -123,7 +123,7 @@ fun HobbiesScreen(
                         focusIdOf = { it.id.value },
                         focusNameOf = { it.name },
                         emptyTitle = "No ${activeHobby.name.lowercase()} focuses yet",
-                        emptyDescription = "Add a focus sub-tab to slice Next-Actions into the Pipeline.",
+                        emptyDescription = "Add a focus sub-tab to add Next Actions into the Pipeline.",
                         itemsForActive = focusItems,
                         onSelectFocus = { focus -> onEvent(HobbiesEvent.SelectFocus(activeHobby.id, focus.id)) },
                         onAddFocus = { onEvent(HobbiesEvent.OpenFocusEditor(activeHobby)) },

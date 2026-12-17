@@ -26,16 +26,17 @@ Manage one-off **Tasks** and recurring **Routines** across daily work, personal 
   - Completing a **Routine** creates at most one completion record for Today's calendar date (preventing duplicate completion or **XP** farming within the same day) and awards `25 XP`.
   - Undoing Today's completion removes Today's completion record and deducts its `25 XP`. Deleting a **Routine** removes its completions and deducts their associated **XP**.
 - **Context & Category Filtering:**
-  - Displays a shared three-line filter bar across **Today**, **Routines**, and **Backlog** (all defaulting to `All`):
+  - Displays a **Filter** toggle icon beside **`+ Task`** / **`+ Routine`** across **Today**, **Routines**, and **Backlog**, collapsed by default to maximize list space and highlighted whenever expanded or when any filter is active.
+  - Expanding reveals a shared three-line filter bar (all defaulting to `All`):
     - **Line 1:** **Time** filter strip (`All`, `Morning`, `Afternoon`, `Evening`, `Night`).
     - **Line 2:** **Energy** filter strip (`All`, `Low`, `Medium`, `High`).
     - **Line 3:** `Category` filter strip (`All`, `Work`, `Personal`, `Errands`, `Other`).
-  - Narrows displayed items in **Today** (active **Routines** and **Tasks**), **Routines** (**All Routines**), and **Backlog** (**Queued Tasks** and **Completed** tasks), with a concise filtered-empty prompt and **Clear Filters** action when items exist but none match.
+  - Narrows displayed items in **Today** (active **Routines** and **Tasks**), **Routines** (**All Routines**), and **Backlog** (**Queued Tasks** and **Completed** tasks), with a compact active-filter summary when collapsed and a filtered-empty prompt + **Clear Filters** action when items exist but none match.
 - **Dashboard Integration:**
   - Today's completed **Tasks** and **Routine** completions feed **Dashboard · What I Did Today** (`25 XP` each) with direct navigation to **Responsibilities**.
   - Whenever Today still has at least one uncompleted due **Task** or due **Routine**, **Dashboard · Up Next Today** shows **one consolidated cue** summarizing how many items remain today and opens **Responsibilities · Today** on tap.
-- **Item Inspector, Steps & Next-Actions Slicing:**
-  - Tapping any **Task** (uncompleted or completed) or **Routine** row (outside its completion checkbox and `+ Today` pill), tapping its metadata pill, or long-pressing it opens the full-screen **Item Inspector** (**`Steps`** and **`Next Actions`** tabs) with direct **`Edit`** and **`+ Slice`** header actions.
+- **Item Inspector, Steps & Next-Actions:**
+  - Tapping any **Task** (uncompleted or completed) or **Routine** row (outside its completion checkbox and `+ Today` pill), tapping its metadata pill, or long-pressing it opens the full-screen **Item Inspector** (**`Steps`** and **`Next Actions`** tabs) with direct **`Edit`** and **`+ Next Action`** header actions.
   - Rows with `1` or more **Item Steps** or linked **Next-Actions** display a subtle tappable summary pill (e.g., `2 steps · 1 queued · 45m done`); deleting a **Task** or **Routine** automatically removes its attached **Item Steps** while preserving all linked **Next-Actions** (using a frozen parent label snapshot).
 - **Boundary with Finances:**
   - Recurring monetary bills and subscriptions belong in **Finances** rather than **Responsibilities**.

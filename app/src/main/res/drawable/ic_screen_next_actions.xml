@@ -4,13 +4,47 @@
     android:height="24dp"
     android:viewportWidth="24"
     android:viewportHeight="24">
-    <!-- Curved pizza crust -->
+    <!-- Thin outer ring -->
+    <path
+        android:fillColor="#00000000"
+        android:strokeColor="#FF000000"
+        android:strokeWidth="0.52"
+        android:pathData="M12,4.25 A7.75,7.75 0 1,1 11.999,4.25 Z" />
+    <!-- Main crosshair arms -->
+    <path
+        android:fillColor="#00000000"
+        android:strokeColor="#FF000000"
+        android:strokeWidth="0.72"
+        android:strokeLineCap="butt"
+        android:pathData="M1.2,12 H22.8 M12,1.2 V22.8" />
+    <!-- End T-caps -->
+    <path
+        android:fillColor="#00000000"
+        android:strokeColor="#FF000000"
+        android:strokeWidth="0.72"
+        android:strokeLineCap="butt"
+        android:pathData="M10.9,1.2 H13.1 M10.9,22.8 H13.1 M1.2,10.9 V13.1 M22.8,10.9 V13.1" />
+    <!-- Bold rectangular intersection blocks on outer ring -->
     <path
         android:fillColor="#FF000000"
-        android:pathData="M7.59,5.62 L8.64,2.39 A20.20,20.20 0 0,1 21.61,15.36 L18.38,16.41 A16.80,16.80 0 0,0 7.59,5.62 Z" />
-    <!-- Large slice body with negative-space cutouts -->
+        android:pathData="M10.95,3.75 H13.05 V4.75 H10.95 Z M10.95,19.25 H13.05 V20.25 H10.95 Z M3.75,10.95 H4.75 V13.05 H3.75 Z M19.25,10.95 H20.25 V13.05 H19.25 Z" />
+    <!-- Mid-range ticks -->
+    <path
+        android:fillColor="#00000000"
+        android:strokeColor="#FF000000"
+        android:strokeWidth="0.68"
+        android:strokeLineCap="butt"
+        android:pathData="M11.2,6.8 H12.8 M11.2,17.2 H12.8 M6.8,11.2 V12.8 M17.2,11.2 V12.8" />
+    <!-- Inner broken rounded-corner reticle square -->
+    <path
+        android:fillColor="#00000000"
+        android:strokeColor="#FF000000"
+        android:strokeWidth="0.52"
+        android:strokeLineCap="round"
+        android:strokeLineJoin="round"
+        android:pathData="M9.05,11.15 V9.75 Q9.05,9.05 9.75,9.05 H11.15 M12.85,9.05 H14.25 Q14.95,9.05 14.95,9.75 V11.15 M9.05,12.85 V14.25 Q9.05,14.95 9.75,14.95 H11.15 M12.85,14.95 H14.25 Q14.95,14.95 14.95,14.25 V12.85" />
+    <!-- Center dot -->
     <path
         android:fillColor="#FF000000"
-        android:fillType="evenOdd"
-        android:pathData="M2.40,21.60 L7.10,7.14 A15.20,15.20 0 0,1 16.86,16.90 Z M8.39,10.92 A1.45,1.45 0 1,1 8.389,10.92 Z M8.39,15.67 A1.25,1.25 0 1,1 8.389,15.67 Z M12.75,13.78 A1.35,1.35 0 1,1 12.749,13.78 Z" />
+        android:pathData="M12,11.12 A0.88,0.88 0 1,1 11.999,11.12 Z" />
 </vector>

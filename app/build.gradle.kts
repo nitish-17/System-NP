@@ -16,8 +16,8 @@ android {
         applicationId = "com.np.system"
         minSdk = 29
         targetSdk = 36
-        versionCode = 26
-        versionName = "11.0"
+        versionCode = 27
+        versionName = "12.0"
     }
 
     val keystorePropertiesFile = rootProject.file("keystore.properties")

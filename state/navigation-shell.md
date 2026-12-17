@@ -10,7 +10,8 @@ Provide a lightweight, customizable navigation structure upfront so new **Screen
 - **Sidebar:**
   - Displays its own header with a top-left hamburger button (closing the **Sidebar** when tapped) alongside the app title.
   - Lists two permanent management entries: **Settings** and **Screens List**.
-  - Selecting an entry closes the **Sidebar** and navigates to that **Screen**.
+  - Displays the two-way **Light** / **Dark** **Theme Mode** toggle horizontally centered at the top of the **Sidebar** (above **Screens List** and **Settings**, without a section heading, card wrapper, or divider), updating appearance immediately and persisting locally across restarts.
+  - Selecting a destination entry closes the **Sidebar** and navigates to that **Screen**.
   - Tapping anywhere outside the open **Sidebar** closes it.
 - **Top Section Bar:**
   - Positioned directly below the top header as a horizontally scrollable strip of **Sections** belonging to the currently active **Screen**.

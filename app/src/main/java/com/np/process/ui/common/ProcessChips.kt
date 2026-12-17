@@ -165,3 +165,27 @@ fun <T> ProcessFilterStrip(
         }
     }
 }
+
+@Composable
+fun <T> ProcessSegmentedRow(
+    items: List<T>,
+    selected: T?,
+    itemLabel: (T) -> String,
+    onSelect: (T) -> Unit,
+    modifier: Modifier = Modifier,
+) {
+    Row(
+        modifier = modifier.fillMaxWidth(),
+        horizontalArrangement = Arrangement.spacedBy(ProcessSpacing.xs),
+        verticalAlignment = Alignment.CenterVertically,
+    ) {
+        items.forEach { item ->
+            ProcessChip(
+                label = itemLabel(item),
+                selected = item == selected,
+                onClick = { onSelect(item) },
+                modifier = Modifier.weight(1f).heightIn(min = 36.dp),
+            )
+        }
+    }
+}

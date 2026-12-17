@@ -39,7 +39,7 @@ internal fun ScratchpadEditDialog(
             modifier = Modifier.fillMaxWidth(),
         )
         ProcessChip(
-            label = "Slice into Next-Action",
+            label = "Add as Next Action",
             selected = false,
             enabled = editor.textInput.isNotBlank() && !editor.isSaving,
             onClick = { onSliceEntry(editor.entryId, editor.textInput.trim()) },

@@ -1,16 +1,31 @@
 package com.np.process.ui.responsibilities
 
+import androidx.compose.foundation.BorderStroke
+import androidx.compose.foundation.background
+import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.lazy.LazyListScope
+import androidx.compose.foundation.shape.CircleShape
+import androidx.compose.material3.Button
+import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
+import androidx.compose.ui.res.painterResource
+import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.unit.dp
+import com.np.process.R
 import com.np.process.domain.nextactions.NextActionParentStats
 import com.np.process.domain.responsibilities.ResponsibilitiesPolicies
 import com.np.process.domain.responsibilities.ResponsibilityRoutine
@@ -18,11 +33,11 @@ import com.np.process.domain.responsibilities.ResponsibilityTask
 import com.np.process.domain.responsibilities.RoutineId
 import com.np.process.domain.steps.StepTarget
 import com.np.process.domain.steps.StepTargetType
-import com.np.process.ui.common.ProcessChip
 import com.np.process.ui.common.groupedCardItems
 import com.np.process.ui.common.processSectionHeaderItem
 import com.np.process.ui.steps.ItemInspectorTab
 import com.np.process.ui.theme.ProcessSpacing
+import com.np.process.ui.theme.ProcessTokens
 
 internal fun LazyListScope.routinesSectionItems(
     state: ResponsibilitiesUiState.Content,
@@ -41,6 +56,9 @@ internal fun LazyListScope.routinesSectionItems(
         SectionTopHeader(
             title = "Recurring Routines",
             actionLabel = "+ Routine",
+            filtersExpanded = state.filtersExpanded,
+            hasActiveFilters = state.hasActiveFilters(),
+            onToggleFilters = { onEvent(ResponsibilitiesEvent.ToggleFiltersExpanded) },
             onAction = { onEvent(ResponsibilitiesEvent.OpenRoutineEditor()) },
             modifier = Modifier.padding(bottom = ProcessSpacing.sectionGap),
         )
@@ -141,6 +159,9 @@ internal fun LazyListScope.backlogSectionItems(
         SectionTopHeader(
             title = "Backlog",
             actionLabel = "+ Task",
+            filtersExpanded = state.filtersExpanded,
+            hasActiveFilters = state.hasActiveFilters(),
+            onToggleFilters = { onEvent(ResponsibilitiesEvent.ToggleFiltersExpanded) },
             onAction = { onEvent(ResponsibilitiesEvent.OpenTaskEditor(defaultDueToday = false)) },
             modifier = Modifier.padding(bottom = ProcessSpacing.sectionGap),
         )
@@ -274,9 +295,14 @@ internal fun routineInspectorSubtitle(routine: ResponsibilityRoutine): String? =
 internal fun SectionTopHeader(
     title: String,
     actionLabel: String,
+    filtersExpanded: Boolean,
+    hasActiveFilters: Boolean,
+    onToggleFilters: () -> Unit,
     onAction: () -> Unit,
     modifier: Modifier = Modifier,
 ) {
+    val filterActive = filtersExpanded || hasActiveFilters
+    val filterShape = MaterialTheme.shapes.small
     Row(
         modifier = modifier.fillMaxWidth(),
         horizontalArrangement = Arrangement.SpaceBetween,
@@ -287,10 +313,66 @@ internal fun SectionTopHeader(
             style = MaterialTheme.typography.titleMedium,
             color = MaterialTheme.colorScheme.onSurface,
         )
-        ProcessChip(
-            label = actionLabel,
-            selected = true,
-            onClick = onAction,
-        )
+        Row(
+            horizontalArrangement = Arrangement.spacedBy(ProcessSpacing.sm),
+            verticalAlignment = Alignment.CenterVertically,
+        ) {
+            Surface(
+                modifier =
+                    Modifier
+                        .size(34.dp)
+                        .clip(filterShape)
+                        .clickable(role = Role.Button, onClick = onToggleFilters),
+                shape = filterShape,
+                color =
+                    if (filterActive) {
+                        MaterialTheme.colorScheme.primaryContainer
+                    } else {
+                        MaterialTheme.colorScheme.surfaceContainerLow
+                    },
+                border =
+                    BorderStroke(
+                        ProcessSpacing.hairline,
+                        if (filterActive) {
+                            MaterialTheme.colorScheme.primary.copy(alpha = 0.4f)
+                        } else {
+                            ProcessTokens.colors.cardBorder
+                        },
+                    ),
+            ) {
+                Box(contentAlignment = Alignment.Center) {
+                    Icon(
+                        painter = painterResource(R.drawable.ic_filter),
+                        contentDescription = if (filtersExpanded) "Hide filters" else "Show filters",
+                        tint =
+                            if (filterActive) {
+                                MaterialTheme.colorScheme.primary
+                            } else {
+                                MaterialTheme.colorScheme.onSurfaceVariant
+                            },
+                        modifier = Modifier.size(18.dp),
+                    )
+                    if (hasActiveFilters && !filtersExpanded) {
+                        Box(
+                            modifier =
+                                Modifier
+                                    .align(Alignment.TopEnd)
+                                    .padding(5.dp)
+                                    .size(5.dp)
+                                    .clip(CircleShape)
+                                    .background(MaterialTheme.colorScheme.primary),
+                        )
+                    }
+                }
+            }
+            Button(
+                onClick = onAction,
+                shape = MaterialTheme.shapes.small,
+                contentPadding = PaddingValues(horizontal = 12.dp, vertical = 6.dp),
+                modifier = Modifier.heightIn(min = 34.dp),
+            ) {
+                Text(actionLabel, style = MaterialTheme.typography.labelLarge)
+            }
+        }
     }
 }

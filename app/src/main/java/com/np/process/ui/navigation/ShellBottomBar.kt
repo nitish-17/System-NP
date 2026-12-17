@@ -137,11 +137,13 @@ private fun BottomBarTabItem(
                 painter = painterResource(screen.icon.toDrawableRes()),
                 contentDescription = screen.title,
                 tint =
-                    if (isSelected) {
-                        MaterialTheme.colorScheme.primary
-                    } else {
-                        MaterialTheme.colorScheme.onSurfaceVariant
-                    },
+                    screen.icon.resolveTint(
+                        if (isSelected) {
+                            MaterialTheme.colorScheme.primary
+                        } else {
+                            MaterialTheme.colorScheme.onSurfaceVariant
+                        },
+                    ),
                 modifier = Modifier.size(22.dp),
             )
         }

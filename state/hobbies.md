@@ -1,7 +1,7 @@
 # Hobbies
 
 ## 1. Purpose
-Provide a dynamic creative- and skill-practice **Screen** on the **Daily Loop** with user-defined hobby **Sections** (pre-seeded with **Music**, **Art**, and **Game**, plus any custom hobby name), uniting configurable weekly practice days and user-defined **Hobby Focus** sub-tabs to slice focused work into the **Next-Actions · Pipeline** and review completed slices.
+Provide a dynamic creative- and skill-practice **Screen** on the **Daily Loop** with user-defined hobby **Sections** (pre-seeded with **Music**, **Art**, and **Game**, plus any custom hobby name), uniting configurable weekly practice days and user-defined **Hobby Focus** sub-tabs to add focused **Next-Actions** into the **Next-Actions · Pipeline** and review completed items.
 
 ## 2. Screen Placement & Structure
 - **Placement:** **Pinned Screen** on the **Daily Loop** by default (unpinnable and reorderable anytime via **Screens List**).
@@ -25,9 +25,9 @@ Provide a dynamic creative- and skill-practice **Screen** on the **Daily Loop** 
   - **Uniqueness:** Focus names are trimmed, non-empty, and case-insensitively unique within the same hobby section.
   - **Horizontally Scrollable Sub-Tabs:** Displays user-created focuses as sub-tabs plus an **`+ Add`** trigger.
   - **Active Focus Content:**
-    - Header with **`+ Slice`**, **Rename**, and **Delete**.
-    - **`+ Slice`** opens the shared **Next-Actions** slice dialog pre-linked to the active **Hobby Focus** (`<Hobby> · <Focus>`).
-    - **Queued Slices:** Lists active (non-completed) **Next-Actions** linked to this focus; tapping navigates to **Next-Actions · Pipeline**.
+    - Header with **`+ Next Action`**, **Rename**, and **Delete**.
+    - **`+ Next Action`** opens the shared **Next-Actions** creation dialog pre-linked to the active **Hobby Focus** (`<Hobby> · <Focus>`).
+    - **Queued Next-Actions:** Lists active (non-completed) **Next-Actions** linked to this focus; tapping navigates to **Next-Actions · Pipeline**.
     - **Completed History:** Lists completed **Next-Actions** linked to this focus in reverse-chronological order (completion date, actual time breakdown vs. estimate, and expandable success criteria).
   - **Delete Safety:** Deleting a **Hobby Focus** does not delete its **Next-Actions**, time logs, or earned **XP**; linked **Next-Actions** retain a frozen snapshot label (e.g., `Music · Guitar`).
 - **Persistence & Backup:**

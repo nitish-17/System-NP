@@ -1,12 +1,9 @@
 # Settings
 
 ## 1. Purpose
-Provide a dedicated **Screen** for app-wide preferences, **Profile Baseline** details, full-app **JSON Backup** management, and local data reset, accessible from the **Sidebar** (and optionally pinnable to the **Bottom Bar** via **Screens List**).
+Provide a dedicated **Screen** for **Profile Baseline** details, full-app **JSON Backup** management, **Level** adjustment, and local data reset, accessible from the **Sidebar** (and optionally pinnable to the **Bottom Bar** via **Screens List**).
 
 ## 2. Capabilities
-- **Appearance (Theme Mode Toggle):**
-  - Offers a two-way **Light** / **Dark** appearance control (**Light** by default on a fresh install).
-  - Switching **Theme Mode** updates the entire app appearance immediately and persists locally across app restarts.
 - **Profile (Profile Baseline):**
   - Displays and edits optional **Profile Baseline** fields (`0 XP`, persisted locally across restarts and shared immediately across **Dashboard**, **Food**, and **Movement**):
     - **Date of Birth:** Optional calendar date (when set on or before Today, displays derived **Age** in whole years).
@@ -14,7 +11,7 @@ Provide a dedicated **Screen** for app-wide preferences, **Profile Baseline** de
     - **Weight:** Optional positive decimal measurement in kilograms (`kg`), displayed as read-only context in **Movement** and **Food**.
   - Supports updating or clearing any field independently without affecting logged activity records or **XP**.
 - **Backup & Restore:**
-  - Provides a concise overview and three side-by-side actions: **Save**, **Share**, and **Import**.
+  - Provides three backup actions: **Save**, **Share**, and **Import**.
   - **Full-App JSON Backup Scope:** Exports a versioned **JSON Backup** containing all local **Screen** records (**Profile Baseline**, **Food**, **Movement**, **Next-Actions**, **XP**, **Mind & Journal**, **Inbox**, **Item Steps**, **Hobbies**, **Responsibilities**, **Finances**, **Growth**, **People**) and all persisted preferences (**Theme Mode**, **Pinned Screens** and **Bottom Bar** order, **Movement** weekly rhythm targets and **Next-On Dates**, **Hobby Practice Schedules**, **Adventure Practice Schedules**, and **Finances** baseline settings). Older backups containing retired **Me** (`weightSnapshots`, `eyesightSnapshots`), **Movement**, **Hobbies** (`hobbyLessons`, `hobbyPractices`), or **Growth** (`learningTopics`, `studySessions`, `ventures`, `ventureUpdates`, `certTalks`) keys continue importing cleanly while ignoring retired fields.
   - **Save:** Writes a timestamped `.json` **JSON Backup** file to the device's Downloads location and shows confirmation with the saved filename (or a concise recoverable error if saving fails).
   - **Share:** Writes a timestamped `.json` **JSON Backup** file and opens the system share sheet so the user can send or store the backup externally (or shows a concise recoverable error if sharing fails).
@@ -27,9 +24,11 @@ Provide a dedicated **Screen** for app-wide preferences, **Profile Baseline** de
   - Separate section containing only the **Reset All Data** action (without a static local-only informational row).
   - Opens a destructive confirmation prompt explaining that all local **Screen** records and preferences will be permanently deleted, requiring the user to type `"delete"` (case-insensitive) to confirm.
   - Upon confirmation, permanently deletes all local **Screen** records and resets persisted preferences back to clean defaults, showing confirmation feedback.
+- **About (Open Source):**
+  - Displays an **Open-source app** row linking to the public GitHub repository (`https://github.com/nitish-17/System-NP`), opening the repository in the device browser on tap.
 
 ## 3. Screen States
 - **Loading:** Displays a compact loading state while stored preferences load.
-- **Empty:** Not applicable once loaded because **Profile**, **Theme Mode**, **Backup & Restore**, **Set Level**, and **Reset All Data** are always available.
-- **Content:** Displays the **Profile**, **Appearance**, **Backup & Restore**, **Progression**, and **Data & Privacy** sections cleanly within `720 × 1080`, disabling overlapping backup, level, or reset actions while an export, import, level update, or reset is in progress.
+- **Empty:** Not applicable once loaded because **Backup & Restore**, **Profile**, **Progression**, **Data & Privacy**, and **About** are always available.
+- **Content:** Displays the **Backup & Restore**, **Profile**, **Progression**, **Data & Privacy**, and **About** sections cleanly within `720 × 1080`, disabling overlapping backup, level, or reset actions while an export, import, level update, or reset is in progress.
 - **Recoverable Error:** If reading/persisting **Theme Mode**, saving/sharing/importing a **JSON Backup**, updating **Level**, or resetting data fails, displays a concise recoverable error message without discarding or corrupting existing local data.

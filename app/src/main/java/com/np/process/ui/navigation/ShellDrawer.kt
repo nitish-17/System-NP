@@ -1,5 +1,6 @@
 package com.np.process.ui.navigation
 
+import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
@@ -12,6 +13,7 @@ import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.navigationBarsPadding
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
@@ -41,6 +43,7 @@ import com.np.process.R
 import com.np.process.domain.navigation.ScreenDescriptor
 import com.np.process.domain.navigation.ScreenId
 import com.np.process.domain.navigation.ScreenRegistry
+import com.np.process.domain.settings.ThemeMode
 import com.np.process.ui.theme.PrimaryLight
 import com.np.process.ui.theme.ProcessSpacing
 import com.np.process.ui.theme.ProcessTokens
@@ -49,6 +52,8 @@ import com.np.process.ui.theme.ProcessTokens
 @Composable
 fun ShellDrawerContent(
     activeScreenId: ScreenId,
+    themeMode: ThemeMode,
+    onSelectThemeMode: (ThemeMode) -> Unit,
     onSelectScreen: (ScreenId) -> Unit,
     onClose: () -> Unit,
     modifier: Modifier = Modifier,
@@ -108,7 +113,15 @@ fun ShellDrawerContent(
                 HorizontalDivider(
                     thickness = ProcessSpacing.hairline,
                     color = ProcessTokens.colors.hairlineDivider,
-                    modifier = Modifier.padding(bottom = ProcessSpacing.sm),
+                    modifier = Modifier.padding(bottom = ProcessSpacing.xs),
+                )
+                SidebarThemeToggle(
+                    themeMode = themeMode,
+                    onSelectThemeMode = onSelectThemeMode,
+                    modifier =
+                        Modifier
+                            .fillMaxWidth()
+                            .padding(horizontal = 10.dp, vertical = 6.dp),
                 )
                 sidebarDestinations.forEach { screen ->
                     DrawerDestinationRow(
@@ -173,11 +186,13 @@ private fun DrawerDestinationRow(
             painter = painterResource(screen.icon.toDrawableRes()),
             contentDescription = null,
             tint =
-                if (selected) {
-                    MaterialTheme.colorScheme.primary
-                } else {
-                    MaterialTheme.colorScheme.onSurfaceVariant
-                },
+                screen.icon.resolveTint(
+                    if (selected) {
+                        MaterialTheme.colorScheme.primary
+                    } else {
+                        MaterialTheme.colorScheme.onSurfaceVariant
+                    },
+                ),
             modifier = Modifier.size(20.dp),
         )
         Text(
@@ -193,5 +208,94 @@ private fun DrawerDestinationRow(
                     MaterialTheme.colorScheme.onSurface
                 },
         )
+    }
+}
+
+@Composable
+private fun SidebarThemeToggle(
+    themeMode: ThemeMode,
+    onSelectThemeMode: (ThemeMode) -> Unit,
+    modifier: Modifier = Modifier,
+) {
+    Surface(
+        modifier = modifier,
+        shape = MaterialTheme.shapes.small,
+        color = MaterialTheme.colorScheme.surfaceContainerHigh,
+        border = BorderStroke(ProcessSpacing.hairline, ProcessTokens.colors.cardBorder),
+    ) {
+        Row(
+            modifier = Modifier.fillMaxWidth().padding(3.dp),
+            horizontalArrangement = Arrangement.spacedBy(3.dp),
+            verticalAlignment = Alignment.CenterVertically,
+        ) {
+            ThemeOptionButton(
+                label = "Light",
+                iconRes = R.drawable.ic_light_mode,
+                selected = themeMode == ThemeMode.LIGHT,
+                onClick = { onSelectThemeMode(ThemeMode.LIGHT) },
+                modifier = Modifier.weight(1f),
+            )
+            ThemeOptionButton(
+                label = "Dark",
+                iconRes = R.drawable.ic_dark_mode,
+                selected = themeMode == ThemeMode.DARK,
+                onClick = { onSelectThemeMode(ThemeMode.DARK) },
+                modifier = Modifier.weight(1f),
+            )
+        }
+    }
+}
+
+@Composable
+private fun ThemeOptionButton(
+    label: String,
+    iconRes: Int,
+    selected: Boolean,
+    onClick: () -> Unit,
+    modifier: Modifier = Modifier,
+) {
+    val shape = MaterialTheme.shapes.extraSmall
+    val fgColor =
+        if (selected) {
+            MaterialTheme.colorScheme.onPrimaryContainer
+        } else {
+            MaterialTheme.colorScheme.onSurfaceVariant
+        }
+    Surface(
+        modifier =
+            modifier
+                .height(32.dp)
+                .clip(shape)
+                .clickable(role = Role.RadioButton, onClick = onClick),
+        shape = shape,
+        color = if (selected) MaterialTheme.colorScheme.primaryContainer else Color.Transparent,
+        border =
+            if (selected) {
+                BorderStroke(ProcessSpacing.hairline, MaterialTheme.colorScheme.primary.copy(alpha = 0.35f))
+            } else {
+                null
+            },
+    ) {
+        Row(
+            modifier = Modifier.padding(horizontal = 10.dp),
+            horizontalArrangement = Arrangement.spacedBy(6.dp, Alignment.CenterHorizontally),
+            verticalAlignment = Alignment.CenterVertically,
+        ) {
+            Icon(
+                painter = painterResource(iconRes),
+                contentDescription = null,
+                tint = fgColor,
+                modifier = Modifier.size(15.dp),
+            )
+            Text(
+                text = label,
+                style =
+                    MaterialTheme.typography.labelLarge.copy(
+                        fontWeight = if (selected) FontWeight.SemiBold else FontWeight.Medium,
+                    ),
+                color = fgColor,
+                maxLines = 1,
+            )
+        }
     }
 }

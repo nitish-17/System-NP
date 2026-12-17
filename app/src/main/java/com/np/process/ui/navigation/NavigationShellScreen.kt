@@ -167,6 +167,8 @@ private fun NavigationShellContent(
             )
             ShellDrawerContent(
                 activeScreenId = state.activeScreen.id,
+                themeMode = state.themeMode,
+                onSelectThemeMode = { mode -> onEvent(ShellEvent.SetThemeMode(mode)) },
                 onSelectScreen = { id -> onEvent(ShellEvent.SelectScreen(id)) },
                 onClose = { onEvent(ShellEvent.SetDrawerOpen(false)) },
                 modifier = Modifier.align(Alignment.CenterStart),

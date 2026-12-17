@@ -1,7 +1,6 @@
 package com.np.process.domain.navigation
 
 enum class ScreenKind {
-    STARTER_PLACEHOLDER,
     FEATURE,
     MANAGEMENT,
 }

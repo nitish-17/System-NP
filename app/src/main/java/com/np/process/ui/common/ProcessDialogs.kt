@@ -38,7 +38,7 @@ fun ProcessFormDialog(
     modifier: Modifier = Modifier,
     confirmLabel: String = "Save",
     savingLabel: String = "Saving...",
-    dismissLabel: String = "Cancel",
+    dismissLabel: String? = "Cancel",
     isSaving: Boolean = false,
     confirmEnabled: Boolean = true,
     errorMessage: String? = null,
@@ -106,7 +106,11 @@ fun ProcessFormDialog(
                     verticalAlignment = Alignment.CenterVertically,
                 ) {
                     if (onDelete != null) {
-                        TextButton(onClick = onDelete, enabled = !isSaving) {
+                        TextButton(
+                            onClick = onDelete,
+                            enabled = !isSaving,
+                            shape = MaterialTheme.shapes.small,
+                        ) {
                             Text(text = deleteLabel, color = ProcessTokens.colors.danger)
                         }
                     }
@@ -121,21 +125,26 @@ fun ProcessFormDialog(
                         TextButton(
                             onClick = onSecondaryAction,
                             enabled = secondaryActionEnabled && !isSaving,
+                            shape = MaterialTheme.shapes.small,
                             contentPadding = actionPadding,
                         ) {
                             Text(secondaryActionLabel)
                         }
                     }
-                    TextButton(
-                        onClick = onDismiss,
-                        enabled = !isSaving,
-                        contentPadding = actionPadding,
-                    ) {
-                        Text(dismissLabel)
+                    if (!dismissLabel.isNullOrBlank()) {
+                        TextButton(
+                            onClick = onDismiss,
+                            enabled = !isSaving,
+                            shape = MaterialTheme.shapes.small,
+                            contentPadding = actionPadding,
+                        ) {
+                            Text(dismissLabel)
+                        }
                     }
                     TextButton(
                         onClick = onConfirm,
                         enabled = confirmEnabled && !isSaving,
+                        shape = MaterialTheme.shapes.small,
                         contentPadding = actionPadding,
                     ) {
                         Text(if (isSaving) savingLabel else confirmLabel)
@@ -169,7 +178,10 @@ fun ProcessConfirmDialog(
             )
         },
         confirmButton = {
-            TextButton(onClick = onConfirm) {
+            TextButton(
+                onClick = onConfirm,
+                shape = MaterialTheme.shapes.small,
+            ) {
                 Text(
                     text = confirmLabel,
                     color = if (isDestructive) ProcessTokens.colors.danger else MaterialTheme.colorScheme.primary,
@@ -177,7 +189,10 @@ fun ProcessConfirmDialog(
             }
         },
         dismissButton = {
-            TextButton(onClick = onDismiss) { Text(dismissLabel) }
+            TextButton(
+                onClick = onDismiss,
+                shape = MaterialTheme.shapes.small,
+            ) { Text(dismissLabel) }
         },
     )
 }

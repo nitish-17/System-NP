@@ -1,7 +1,7 @@
 # Item Steps
 
 ## 1. Purpose
-Provide a unified full-screen **Item Inspector** combining pen-and-paper **Item Steps** (for pre-visualizing ordered, checkable steps) and parent-linked **Next-Actions** (queued slices and completed execution history) on supported items across **System - NP**.
+Provide a unified full-screen **Item Inspector** combining pen-and-paper **Item Steps** (for pre-visualizing ordered, checkable steps) and parent-linked **Next-Actions** (active queued items and completed execution history) on supported items across **System - NP**.
 
 ## 2. Supported Items & Entry Points
 - **Initial Supported Targets (Extensible):**
@@ -13,9 +13,9 @@ Provide a unified full-screen **Item Inspector** combining pen-and-paper **Item 
 
 ## 3. Capabilities
 - **Full-Screen Item Inspector (`Steps` | `Next Actions` Tabs):**
-  - Opens full-screen over the active **Screen**, displaying the parent item's title/text, optional parent summary, **`Edit`** action (for **Responsibilities** and **Inbox Entries**), **`+ Slice`** action in the header, and a Close action (also dismissible via system Back, returning to the underlying screen's scroll position).
-  - Switches cleanly between **`Steps`** (plain pen-and-paper surface matching **Inbox** — no cards, borders, or per-step background fills) and **`Next Actions`** (showing a roll-up of completed count and total logged minutes, active queued slices with priority `#k` and partial minutes, and reverse-chronological completed **Next-Actions** with actual-time breakdown, estimate, date, and expandable **Success Criteria**).
-  - Tapping a queued slice in the **`Next Actions`** tab navigates straight to **Next-Actions · Pipeline**.
+  - Opens full-screen over the active **Screen**, displaying the parent item's title/text, optional parent summary, **`Edit`** action (for **Responsibilities** and **Inbox Entries**), **`+ Next Action`** action in the header, and a Close action (also dismissible via system Back, returning to the underlying screen's scroll position).
+  - Switches cleanly between **`Steps`** (plain pen-and-paper surface matching **Inbox** — no cards, borders, or per-step background fills) and **`Next Actions`** (showing a roll-up of completed count and total logged minutes, active queued items with priority `#k` and partial minutes, and reverse-chronological completed **Next-Actions** with actual-time breakdown, estimate, date, and expandable **Success Criteria**).
+  - Tapping a queued item in the **`Next Actions`** tab navigates straight to **Next-Actions · Pipeline**.
 - **Top Bar Area & Clear All:**
   - Displays the step count and a **Clear** button (disabled when `0` **Item Steps** exist).
   - Tapping **Clear** opens a confirmation prompt requiring the user to type `"delete"` (trimmed, case-insensitive) before deleting all **Item Steps** for that target item.
@@ -25,8 +25,8 @@ Provide a unified full-screen **Item Inspector** combining pen-and-paper **Item 
     - **Number Mode (default on insert):** Displays the step's 1-based sequence number (`1.`, `2.`, `3.`, ...). Tapping the number switches that step to **Checkbox** mode.
     - **Checkbox Mode:** Displays an interactive checkbox (unchecked initially). Tapping the checkbox toggles checked/unchecked without changing text color or applying strike-through; **long-pressing** the checkbox switches that step back to its 1-based number.
     - **Routine Steps:** Checked step states inside a **Routine** remain manual (never auto-unchecked on **Routine** completion or day change).
-  - **Step Text, Slice & Move to Responsibilities:** Plain readable multi-line text; tapping the step text opens an **Edit** dialog (`Save`, `Cancel`, `Slice`, `Move`, and `Delete` for that single step; blank text rejected).
-    - **Slice** opens the **Next-Action** quick-compose form pre-filled with the step text as **Action** and linked to the step's root parent item, leaving the original **Item Step** intact.
+  - **Step Text, Next-Action Creation & Move to Responsibilities:** Plain readable multi-line text; tapping the step text opens an **Edit** dialog (`Save`, `Cancel`, `Add as Next Action`, `Move`, and `Delete` for that single step; blank text rejected).
+    - **Add as Next Action** opens the **Next-Action** quick-compose form pre-filled with the step text as **Action** and linked to the step's root parent item, leaving the original **Item Step** intact.
     - **Move** offers two uncompleted **Responsibilities** destinations: **Routines** and **Backlog**.
     - Selecting **Routines** opens a pre-filled **Routine** creation form (`Title` from the step text or its first non-blank line, parent item's title/text plus any extra step lines in `Notes`, and **Routine Cadence** defaulting to `Daily`).
     - Selecting **Backlog** opens a pre-filled uncompleted **Task** creation form (`Title` and `Notes` as above, with `Due Date` unset by default). Canceling discards only the draft.

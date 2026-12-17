@@ -21,11 +21,11 @@ import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
-import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
@@ -48,28 +48,68 @@ fun DynamicSectionControlsRow(
     Row(
         modifier = Modifier.fillMaxWidth(),
         verticalAlignment = Alignment.CenterVertically,
-        horizontalArrangement = Arrangement.spacedBy(2.dp),
+        horizontalArrangement = Arrangement.spacedBy(6.dp),
     ) {
-        TextButton(
+        CompactSectionAction(
+            label = addLabel,
+            highlighted = true,
             onClick = onAddSection,
-            contentPadding = PaddingValues(horizontal = 8.dp, vertical = 4.dp),
-        ) {
-            Text(addLabel)
-        }
+        )
         Spacer(modifier = Modifier.weight(1f))
-        TextButton(
+        CompactSectionAction(
+            label = "Rename",
+            highlighted = false,
             onClick = onRenameSection,
-            contentPadding = PaddingValues(horizontal = 8.dp, vertical = 4.dp),
-        ) {
-            Text("Rename")
-        }
-        TextButton(
+        )
+        CompactSectionAction(
+            label = "Delete",
+            highlighted = false,
+            textColor = ProcessTokens.colors.danger,
             onClick = onDeleteSection,
-            contentPadding = PaddingValues(horizontal = 8.dp, vertical = 4.dp),
+        )
+    }
+}
+
+@Composable
+private fun CompactSectionAction(
+    label: String,
+    highlighted: Boolean,
+    onClick: () -> Unit,
+    textColor: Color =
+        if (highlighted) MaterialTheme.colorScheme.onPrimaryContainer else MaterialTheme.colorScheme.onSurfaceVariant,
+) {
+    val shape = MaterialTheme.shapes.small
+    Surface(
+        modifier =
+            Modifier
+                .heightIn(min = 30.dp)
+                .clip(shape)
+                .clickable(role = Role.Button, onClick = onClick),
+        shape = shape,
+        color =
+            if (highlighted) {
+                MaterialTheme.colorScheme.primaryContainer
+            } else {
+                MaterialTheme.colorScheme.surfaceContainerLow
+            },
+        border =
+            BorderStroke(
+                ProcessSpacing.hairline,
+                if (highlighted) {
+                    MaterialTheme.colorScheme.primary.copy(alpha = 0.35f)
+                } else {
+                    ProcessTokens.colors.cardBorder
+                },
+            ),
+    ) {
+        Box(
+            modifier = Modifier.padding(horizontal = 10.dp, vertical = 5.dp),
+            contentAlignment = Alignment.Center,
         ) {
             Text(
-                text = "Delete",
-                color = MaterialTheme.colorScheme.error,
+                text = label,
+                style = MaterialTheme.typography.labelMedium,
+                color = textColor,
                 maxLines = 1,
             )
         }

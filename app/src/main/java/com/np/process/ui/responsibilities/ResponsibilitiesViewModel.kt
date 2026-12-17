@@ -29,6 +29,7 @@ private data class EphemeralResponsibilitiesState(
     val selectedTimeBlockFilter: TimeBlock? = null,
     val selectedEnergyFilter: EnergyLevel? = null,
     val selectedCategoryFilter: ResponsibilityCategory? = null,
+    val filtersExpanded: Boolean = false,
     val completedBacklogExpanded: Boolean = false,
     val activeEditor: ActiveResponsibilityEditor? = null,
     val pendingDelete: PendingResponsibilityDelete? = null,
@@ -90,6 +91,7 @@ class ResponsibilitiesViewModel(
                         selectedTimeBlockFilter = local.selectedTimeBlockFilter,
                         selectedEnergyFilter = local.selectedEnergyFilter,
                         selectedCategoryFilter = local.selectedCategoryFilter,
+                        filtersExpanded = local.filtersExpanded,
                         completedBacklogExpanded = local.completedBacklogExpanded,
                         activeEditor = local.activeEditor,
                         pendingDelete = local.pendingDelete,
@@ -122,6 +124,8 @@ class ResponsibilitiesViewModel(
                         selectedCategoryFilter = null,
                     )
                 }
+            ResponsibilitiesEvent.ToggleFiltersExpanded ->
+                ephemeralState.update { it.copy(filtersExpanded = !it.filtersExpanded) }
             ResponsibilitiesEvent.ToggleCompletedBacklogExpanded ->
                 ephemeralState.update { it.copy(completedBacklogExpanded = !it.completedBacklogExpanded) }
             is ResponsibilitiesEvent.OpenTaskEditor ->

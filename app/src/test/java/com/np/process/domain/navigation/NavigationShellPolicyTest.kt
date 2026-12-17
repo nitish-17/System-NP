@@ -266,7 +266,7 @@ class NavigationShellPolicyTest {
                 id = ScreenId("single"),
                 title = "Single",
                 icon = ScreenIcon.DASHBOARD,
-                kind = ScreenKind.STARTER_PLACEHOLDER,
+                kind = ScreenKind.FEATURE,
                 sections = listOf(ScreenSection(SectionId("main"), "Main")),
             )
         val twoSections =

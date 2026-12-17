@@ -26,12 +26,12 @@ import androidx.compose.ui.draw.clip
 import androidx.compose.ui.focus.FocusDirection
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalFocusManager
+import androidx.compose.ui.platform.LocalUriHandler
 import androidx.compose.ui.text.input.ImeAction
 import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.unit.dp
 import com.np.process.data.backup.BackupFileHandler
 import com.np.process.domain.backup.BackupPolicies
-import com.np.process.domain.settings.ThemeMode
 import com.np.process.domain.xp.LevelInputValidationResult
 import com.np.process.domain.xp.XpPolicies
 import com.np.process.ui.common.ProcessInlineErrorBanner
@@ -44,14 +44,13 @@ import kotlinx.coroutines.launch
 // State: state/settings.md#2-capabilities
 @Composable
 fun SettingsScreen(
-    themeMode: ThemeMode,
-    onSelectThemeMode: (ThemeMode) -> Unit,
     uiState: SettingsUiState,
     effects: Flow<SettingsEffect>,
     onEvent: (SettingsEvent) -> Unit,
     modifier: Modifier = Modifier,
 ) {
     val context = LocalContext.current
+    val uriHandler = LocalUriHandler.current
     val coroutineScope = rememberCoroutineScope()
 
     LaunchedEffect(effects, context) {
@@ -155,18 +154,6 @@ fun SettingsScreen(
             )
         }
 
-        ProfileSection(
-            profileBaseline = uiState.profileBaseline,
-            today = uiState.today,
-            isBusy = uiState.isBusy,
-            onEdit = { onEvent(SettingsEvent.OpenProfileDialog) },
-        )
-
-        AppearanceSection(
-            themeMode = themeMode,
-            onSelectThemeMode = onSelectThemeMode,
-        )
-
         BackupAndRestoreSection(
             isBusy = uiState.isBusy,
             onSave = { onEvent(SettingsEvent.RequestSaveBackup) },
@@ -174,6 +161,13 @@ fun SettingsScreen(
             onImport = {
                 importLauncher.launch(arrayOf("application/json", "text/plain", "*/*"))
             },
+        )
+
+        ProfileSection(
+            profileBaseline = uiState.profileBaseline,
+            today = uiState.today,
+            isBusy = uiState.isBusy,
+            onEdit = { onEvent(SettingsEvent.OpenProfileDialog) },
         )
 
         ProgressionSection(
@@ -185,6 +179,12 @@ fun SettingsScreen(
         DataAndPrivacySection(
             isBusy = uiState.isBusy,
             onResetAllData = { onEvent(SettingsEvent.OpenResetDialog) },
+        )
+
+        AboutSection(
+            onOpenRepo = {
+                runCatching { uriHandler.openUri(SYSTEM_NP_REPO_URL) }
+            },
         )
     }
 

@@ -160,6 +160,33 @@ class ResponsibilitiesViewModelTest {
             assertNull(content.activeEditor)
             assertEquals(1, content.routines.size)
         }
+
+    @Test
+    fun filtersToggle_collapsesByDefaultAndPreservesActiveFilterSelections() =
+        runTest {
+            val repo = FakeResponsibilitiesRepository()
+            val viewModel = ResponsibilitiesViewModel(repo, TimeProvider(fixedClock))
+            backgroundScope.launch(UnconfinedTestDispatcher(testScheduler)) {
+                viewModel.uiState.collect {}
+            }
+
+            var content = viewModel.uiState.value as ResponsibilitiesUiState.Content
+            assertEquals(false, content.filtersExpanded)
+
+            viewModel.onEvent(ResponsibilitiesEvent.ToggleFiltersExpanded)
+            content = viewModel.uiState.value as ResponsibilitiesUiState.Content
+            assertTrue(content.filtersExpanded)
+
+            viewModel.onEvent(ResponsibilitiesEvent.SelectTimeBlockFilter(TimeBlock.MORNING))
+            viewModel.onEvent(ResponsibilitiesEvent.ToggleFiltersExpanded)
+            content = viewModel.uiState.value as ResponsibilitiesUiState.Content
+            assertEquals(false, content.filtersExpanded)
+            assertEquals(TimeBlock.MORNING, content.selectedTimeBlockFilter)
+
+            viewModel.onEvent(ResponsibilitiesEvent.ClearFilters)
+            content = viewModel.uiState.value as ResponsibilitiesUiState.Content
+            assertNull(content.selectedTimeBlockFilter)
+        }
 }
 
 private class FakeResponsibilitiesRepository : ResponsibilitiesRepository {

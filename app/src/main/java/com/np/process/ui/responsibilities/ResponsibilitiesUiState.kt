@@ -28,6 +28,7 @@ sealed interface ResponsibilitiesUiState {
         val selectedTimeBlockFilter: TimeBlock? = null,
         val selectedEnergyFilter: EnergyLevel? = null,
         val selectedCategoryFilter: ResponsibilityCategory? = null,
+        val filtersExpanded: Boolean = false,
         val completedBacklogExpanded: Boolean = false,
         val activeEditor: ActiveResponsibilityEditor? = null,
         val pendingDelete: PendingResponsibilityDelete? = null,
@@ -87,6 +88,8 @@ sealed interface ResponsibilitiesEvent {
     data class SelectCategoryFilter(val category: ResponsibilityCategory?) : ResponsibilitiesEvent
 
     data object ClearFilters : ResponsibilitiesEvent
+
+    data object ToggleFiltersExpanded : ResponsibilitiesEvent
 
     data object ToggleCompletedBacklogExpanded : ResponsibilitiesEvent
 

@@ -24,6 +24,7 @@ import com.np.process.R
 import com.np.process.domain.navigation.ScreenDescriptor
 import com.np.process.ui.common.ProcessStatusPill
 import com.np.process.ui.common.ProcessTone
+import com.np.process.ui.navigation.resolveTint
 import com.np.process.ui.navigation.toDrawableRes
 import com.np.process.ui.theme.ProcessSpacing
 import com.np.process.ui.theme.ProcessTokens
@@ -47,7 +48,7 @@ fun RareScreenRow(
         Icon(
             painter = painterResource(screen.icon.toDrawableRes()),
             contentDescription = null,
-            tint = MaterialTheme.colorScheme.onSurfaceVariant,
+            tint = screen.icon.resolveTint(MaterialTheme.colorScheme.onSurfaceVariant),
             modifier = Modifier.size(20.dp),
         )
         Spacer(modifier = Modifier.width(10.dp))
@@ -99,7 +100,7 @@ fun PinnedScreenRow(
         Icon(
             painter = painterResource(screen.icon.toDrawableRes()),
             contentDescription = null,
-            tint = MaterialTheme.colorScheme.primary,
+            tint = screen.icon.resolveTint(MaterialTheme.colorScheme.primary),
             modifier = Modifier.size(20.dp),
         )
         Spacer(modifier = Modifier.width(10.dp))

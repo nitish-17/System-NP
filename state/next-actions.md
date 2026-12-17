@@ -6,7 +6,7 @@ Provide a single-threaded daily execution **Next-Actions Pipeline** where concre
 ## 2. Screen Placement & Structure
 - **Placement:** **Pinned Screen** on the **Daily Loop** (default position `2`, immediately after **Dashboard**). On existing installs upgrading to **Next-Actions**, **Next-Actions** is placed once automatically right after **Dashboard** while preserving the relative order of all other **Pinned Screens** and respecting any subsequent user reordering or unpinning.
 - **Sections (`Top Section Bar`):**
-  1. **Pipeline:** Ordered active execution queue showing the priority `#1` focus item at the head and queued items `#2..#N` below, plus quick standalone **Slice** creation.
+  1. **Pipeline:** Ordered active execution queue showing the priority `#1` focus item at the head and queued items `#2..#N` below, plus quick standalone **Next-Action** creation.
   2. **History:** Completed **Next-Actions** grouped reverse-chronologically by completion calendar date across an initial `7`-day window (`Today` through `6` days prior) with incremental `7`-day **Load earlier** paging.
 
 ## 3. Capabilities
@@ -16,14 +16,14 @@ Provide a single-threaded daily execution **Next-Actions Pipeline** where concre
   - **Time Estimate:** Required single selection from fixed `15m`, `30m`, `45m`, or `60m` durations.
   - **Actual Time Taken History:** Chronological list of logged work intervals (`+15m`, `+20m`, ...), starting empty on creation.
   - **Parent (Optional):** Link to a supported parent entity (such as a **Task**, **Routine**, **Inbox Entry**, **Movement Focus**, **Hobby Focus**, or **Adventure Focus**), or standalone (`None`) when created without a parent.
-- **Slicing & Creation Workflows:**
-  - Supports **Slice** from a supported parent item (or from an **Item Step** inside the **Item Inspector**, linking to the step's root parent while pre-filling **Action** from the step text and leaving the source step intact) as well as standalone creation from **Next-Actions · Pipeline**.
+- **Creation Workflows:**
+  - Supports creating a **Next-Action** from a supported parent item (or from an **Item Step** inside the **Item Inspector**, linking to the step's root parent while pre-filling **Action** from the step text and leaving the source step intact) as well as standalone creation from **Next-Actions · Pipeline**.
   - On creation, defaults queue placement to the bottom of the active queue (`#N+1`), with quick choice to place at `#1` (Top) or any valid position `1..N+1`.
   - Creating a **Next-Action** immediately awards `5 XP` (permanent on insert; never deducted on edit or delete).
 - **Queue Priority & Reprioritization:**
   - An active **Next-Action**'s `1`-based queue position (`#1` through `#N`) is its priority.
   - Only the head item (`#1`) can be marked completed. Queued items `#2..#N` cannot be completed directly until promoted to `#1`.
-  - Any active item supports editing its fields, **Jump to Position** (entering a valid integer `1..N` and confirming to place it directly at that rank), **Move Up** / **Move Down** (`±1`), **Move to Top (`#1`)**, **Move to Bottom (`#N`)**, and **Delete** (with confirmation).
+  - Any active item supports editing its fields by tapping its card (`#1` omits a separate **Edit** button), **Jump to Position** (entering a valid integer `1..N` and confirming to place it directly at that rank), **Move Up** / **Move Down** (`±1`), **Move to Top (`#1`)**, **Move to Bottom (`#N`)**, and **Delete** (with confirmation).
 - **Overrun Recovery (Log Time & Requeue):**
   - When an active item (such as `#1`) exceeds its estimate or needs to pause, the user can record actual minutes worked (`1..1440`) and move it to a lower queue position (defaulting to the bottom of the queue), preserving momentum on the next item.
   - Logging partial time creates a dated time-log entry for Today and awards `1 XP` per minute logged.
@@ -43,6 +43,6 @@ Provide a single-threaded daily execution **Next-Actions Pipeline** where concre
 
 ## 4. Screen States
 - **Loading:** Displays a centered loading indicator while the active queue or history window loads.
-- **Empty:** Shows concise guidance and a **+ Slice** action when the active queue is empty, or a clear `7`-day empty state (with **Load earlier** when older records exist) in **History**.
+- **Empty:** Shows concise guidance and a **+ Next Action** action when the active queue is empty, or a clear `7`-day empty state (with **Load earlier** when older records exist) in **History**.
 - **Content:** Renders the highlighted `#1` focus card, ordered `#2..#N` queue with quick priority controls, and `7`-day grouped **History** cleanly within `720 × 1080` without clipping.
 - **Recoverable Error:** Shows a non-blocking inline error message with retry on load failure without discarding stored records, and preserves form inputs alongside an inline error message if saving fails.

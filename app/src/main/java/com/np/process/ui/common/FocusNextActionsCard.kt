@@ -58,7 +58,7 @@ fun FocusNextActionsCard(
                 horizontalArrangement = Arrangement.spacedBy(ProcessSpacing.xs),
                 verticalArrangement = Arrangement.spacedBy(ProcessSpacing.xs),
             ) {
-                ProcessChip(label = "+ Slice", selected = true, onClick = onSlice)
+                ProcessChip(label = "+ Next Action", selected = true, onClick = onSlice)
                 ProcessChip(label = "Rename", selected = false, onClick = onRename)
                 ProcessChip(label = "Delete", selected = false, onClick = onDelete)
             }
@@ -69,7 +69,7 @@ fun FocusNextActionsCard(
                     color = ProcessTokens.colors.hairlineDivider,
                 )
                 Text(
-                    text = "No Next-Actions sliced under $focusName yet. Tap + Slice to queue one.",
+                    text = "No Next Actions queued under $focusName yet. Tap + Next Action to add one.",
                     style = MaterialTheme.typography.bodySmall,
                     color = MaterialTheme.colorScheme.onSurfaceVariant,
                 )

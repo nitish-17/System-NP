@@ -127,13 +127,13 @@ internal fun LazyListScope.movementFocusSectionItems(
             when (section) {
                 MovementSection.RUNNING ->
                     "No drills or prep focuses yet" to
-                        "Add a focus sub-tab like Drills or Strides to slice Next-Actions into the Pipeline."
+                        "Add a focus sub-tab like Drills or Strides to add Next Actions into the Pipeline."
                 MovementSection.STRENGTH ->
                     "No strength focuses yet" to
-                        "Add a focus sub-tab like Legs, Push, Pull, or Core to slice Next-Actions into the Pipeline."
+                        "Add a focus sub-tab like Legs, Push, Pull, or Core to add Next Actions into the Pipeline."
                 MovementSection.MOBILITY ->
                     "No mobility focuses yet" to
-                        "Add a focus sub-tab like Hips, Spine, or Yoga to slice Next-Actions into the Pipeline."
+                        "Add a focus sub-tab like Hips, Spine, or Yoga to add Next Actions into the Pipeline."
             }
         item(key = "${prefix}_focus_empty", contentType = "empty_card") {
             ProcessEmptyState(
